@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { getServerSession } from "next-auth";
+import { ArrowLeft, UserRound } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { AdminBonusClaimsWorkspace } from "@/components/admin/admin-bonus-claims-workspace";
 import { isLocale, type Locale } from "@/content/site";
 import { loadAdminCourseBonusClaims, loadAdminCourseBonusClaimSummary } from "@/lib/admin/courseBonusClaims";
 import { hasPermission } from "@/lib/admin/permissions";
-import { authOptions } from "@/lib/auth";
+import { getAdminSessionUser } from "@/lib/admin/session";
 import { getPrisma } from "@/lib/prisma";
 import { createMetadata } from "@/lib/seo";
 
@@ -42,13 +41,13 @@ export default async function AdminBonusClaimsPage({
   if (!isLocale(rawLocale)) notFound();
   const locale = rawLocale as Locale;
 
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.email) {
-    redirect("/admin");
+  const actor = await getAdminSessionUser();
+  if (!actor) {
+    redirect(`/${locale}/admin`);
   }
 
-  if (!hasPermission(session.user.permissions, "requests.manage")) {
-    redirect("/admin");
+  if (!hasPermission(actor.permissions, "bonus_claims.manage")) {
+    redirect(`/${locale}/admin`);
   }
 
   const prisma = getPrisma();
@@ -79,33 +78,42 @@ export default async function AdminBonusClaimsPage({
   ]);
 
   return (
-    <main className="page-frame relative min-h-dvh overflow-hidden px-3 py-6 text-primary sm:px-4 sm:py-10">
-      <div className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute left-[8%] top-10 h-56 w-56 rounded-full bg-cyan-400/14 blur-3xl" />
-        <div className="absolute right-[7%] top-24 h-72 w-72 rounded-full bg-emerald-400/12 blur-3xl" />
-        <div className="absolute bottom-0 left-1/2 h-80 w-[36rem] -translate-x-1/2 rounded-full bg-amber-300/10 blur-3xl" />
+    <main className="page-frame relative min-h-dvh overflow-x-clip bg-background px-3 pb-28 pt-5 text-primary sm:px-4 sm:pb-12 sm:pt-8">
+      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+        <div className="absolute -left-24 top-0 size-72 rounded-full bg-accent-2/12 blur-3xl" />
+        <div className="absolute right-0 top-24 size-80 rounded-full bg-accent-3/10 blur-3xl" />
+        <div className="absolute bottom-0 left-1/3 size-96 rounded-full bg-emerald-400/8 blur-3xl" />
       </div>
 
       <section className="container relative grid gap-6">
-        <div className="gradient-border rounded-[2rem]">
-          <div className="elevated-panel p-6 sm:p-7 md:p-8">
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
-            >
-              <ArrowLeft className="size-4" />
-              Back to admin workspace
-            </Link>
+        <div className="gradient-border rounded-[2rem] admin-fade-in">
+          <div className="elevated-panel p-5 sm:p-7 md:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link
+                href={`/${locale}/admin`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/60 px-3 py-1.5 text-xs font-semibold text-muted backdrop-blur transition hover:border-accent/40 hover:text-primary"
+              >
+                <ArrowLeft className="size-3.5" />
+                Back to admin workspace
+              </Link>
+              <Link
+                href={`/${locale}/admin/profile`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/20"
+              >
+                <UserRound className="size-3.5" />
+                My profile
+              </Link>
+            </div>
 
             <div className="mt-6 grid gap-5 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">
                   teChia Digital Academy
                 </p>
-                <h1 className="mt-3 text-balance text-4xl font-semibold leading-tight sm:text-5xl">
+                <h1 className="mt-3 text-balance text-[clamp(2rem,4vw,3rem)] font-semibold leading-[1.05] tracking-tight">
                   Buyer bonus claims inbox
                 </h1>
-                <p className="mt-4 max-w-3xl text-base leading-8 text-muted">
+                <p className="mt-4 max-w-3xl text-sm leading-7 text-muted sm:text-base">
                   Every buyer proof submission lands here for manual
                   verification. From this screen you can review the order proof,
                   confirm the request, email all requested bonus files, and open

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { UserPlus } from "lucide-react";
 import { getServerSession } from "next-auth";
 import { notFound, redirect } from "next/navigation";
 import { AdminLoginForm } from "@/components/admin/admin-login-form";
+import { AdminSubpageHeader } from "@/components/admin/admin-subpage-header";
 import { Logo } from "@/components/brand/Logo";
 import { isLocale, type Locale } from "@/content/site";
 import { authOptions } from "@/lib/auth";
@@ -70,7 +71,7 @@ export default async function AILeadsPage({
   }
 
   try {
-    await requireAdmin("requests.manage");
+    await requireAdmin("ai.leads.view");
   } catch {
     redirect("/admin");
   }
@@ -158,35 +159,27 @@ export default async function AILeadsPage({
   const totalPages = Math.ceil(total / pageSize);
   const baseHref = "/admin/ai-leads";
 
-  void redirect; // suppress unused import warning
-
   return (
-    <main className="min-h-dvh bg-background px-3 py-8 text-primary sm:px-4 sm:py-12">
+    <main className="min-h-dvh bg-background px-3 pb-28 pt-5 text-primary sm:px-4 sm:pb-12 sm:pt-8">
       <div className="mx-auto max-w-7xl">
-        {/* Header */}
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <Link
-              href="/admin"
-              className="text-xs text-muted hover:text-primary transition-colors"
-            >
-              ← Admin
-            </Link>
-            <h1 className="mt-1 text-2xl font-bold">AI Leads</h1>
-            <p className="text-sm text-muted">{total} total</p>
-          </div>
-          {/* Filters */}
-          <div className="flex flex-wrap gap-2">
+        <AdminSubpageHeader
+          locale={locale}
+          eyebrow="AI tools"
+          title="AI Leads"
+          description={`Leads captured by the public AI consultant, scored for follow-up quality — ${total} total.`}
+          icon={UserPlus}
+        >
+          <div className="grid gap-2">
             <div className="flex flex-wrap gap-2">
               {["", "HOT", "WARM", "COLD"].map((s) => (
                 <a
                   key={s || "all-score"}
                   href={`${baseHref}?score=${s}&status=${statusFilter}&page=1`}
                   className={[
-                    "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                    "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
                     scoreFilter === s
-                      ? "bg-accent text-white border-accent"
-                      : "border-border text-muted hover:border-accent hover:text-accent",
+                      ? "border-accent bg-accent text-[#001018]"
+                      : "border-border bg-background/60 text-muted hover:border-accent/50 hover:text-accent",
                   ].join(" ")}
                 >
                   {s || "All scores"}
@@ -199,10 +192,10 @@ export default async function AILeadsPage({
                   key={s || "all-status"}
                   href={`${baseHref}?score=${scoreFilter}&status=${s}&page=1`}
                   className={[
-                    "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                    "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
                     statusFilter === s
-                      ? "bg-accent text-white border-accent"
-                      : "border-border text-muted hover:border-accent hover:text-accent",
+                      ? "border-accent bg-accent text-[#001018]"
+                      : "border-border bg-background/60 text-muted hover:border-accent/50 hover:text-accent",
                   ].join(" ")}
                 >
                   {s || "All statuses"}
@@ -210,37 +203,37 @@ export default async function AILeadsPage({
               ))}
             </div>
           </div>
-        </div>
+        </AdminSubpageHeader>
 
         {/* Table */}
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-          <table className="w-full text-sm">
+        <div className="admin-fade-in admin-scroll overflow-x-auto rounded-2xl border border-border/80 bg-surface/85 shadow-[0_20px_55px_-34px_rgba(8,20,36,0.5)] backdrop-blur-xl">
+          <table className="w-full min-w-[980px] text-sm">
             <thead>
-              <tr className="border-b border-border text-left">
-                <th className="px-4 py-3 font-medium text-muted">Name</th>
-                <th className="px-4 py-3 font-medium text-muted">Email / Phone</th>
-                <th className="px-4 py-3 font-medium text-muted">Company · Industry</th>
-                <th className="px-4 py-3 font-medium text-muted">Service</th>
-                <th className="px-4 py-3 font-medium text-muted">Budget · Timeline</th>
-                <th className="px-4 py-3 font-medium text-muted">Score</th>
-                <th className="px-4 py-3 font-medium text-muted">Status</th>
-                <th className="px-4 py-3 font-medium text-muted">Created</th>
+              <tr className="border-b border-border/70 bg-background/50 text-left">
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Name</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Email / Phone</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Company · Industry</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Service</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Budget · Timeline</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Score</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Status</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Created</th>
               </tr>
             </thead>
             <tbody>
               {leads.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-muted">
+                  <td colSpan={8} className="px-4 py-10 text-center text-muted">
                     No AI leads found.
                   </td>
                 </tr>
               )}
               {leads.map((lead) => (
-                <tr key={lead.id} className="border-b border-border/50 last:border-0 hover:bg-surface/50">
+                <tr key={lead.id} className="border-b border-border/50 transition-colors last:border-0 hover:bg-background/60">
                   <td className="px-4 py-3">
                     <a
                       href={`${baseHref}/${lead.id}`}
-                      className="font-medium text-primary hover:text-accent transition-colors"
+                      className="font-medium text-primary transition-colors hover:text-accent"
                     >
                       {lead.name || "—"}
                     </a>
@@ -301,7 +294,7 @@ export default async function AILeadsPage({
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="mt-4 flex items-center justify-between">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted">
               Page {page} of {totalPages}
             </p>
@@ -309,7 +302,7 @@ export default async function AILeadsPage({
               {page > 1 && (
                 <a
                   href={`${baseHref}?score=${scoreFilter}&status=${statusFilter}&page=${page - 1}`}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm text-primary hover:border-accent transition-colors"
+                  className="rounded-xl border border-border bg-background/70 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:border-accent"
                 >
                   ← Previous
                 </a>
@@ -317,7 +310,7 @@ export default async function AILeadsPage({
               {page < totalPages && (
                 <a
                   href={`${baseHref}?score=${scoreFilter}&status=${statusFilter}&page=${page + 1}`}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm text-primary hover:border-accent transition-colors"
+                  className="rounded-xl border border-border bg-background/70 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:border-accent"
                 >
                   Next →
                 </a>

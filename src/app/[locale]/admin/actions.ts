@@ -1726,7 +1726,7 @@ export async function saveCourseBonusClaimReviewAction(input: {
   adminNotes?: string;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("bonus_claims.manage");
     const prisma = requireDatabase();
     const data = courseBonusClaimReviewSchema.parse(input);
     const existing = await prisma.courseBonusClaim.findUnique({
@@ -1816,7 +1816,7 @@ export async function sendCourseBonusClaimEmailAction(input: {
   claimId: string;
 }): Promise<{ success: boolean; error?: string }> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("bonus_claims.manage");
     const prisma = requireDatabase();
     const data = courseBonusClaimActionSchema.parse(input);
     const payload = await loadCourseBonusClaimDeliveryPayload(prisma, data.claimId);
@@ -1889,7 +1889,7 @@ export async function prepareCourseBonusClaimWhatsappAction(input: {
   claimId: string;
 }): Promise<{ success: boolean; error?: string; url?: string }> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("bonus_claims.manage");
     const prisma = requireDatabase();
     const data = courseBonusClaimActionSchema.parse(input);
     const payload = await loadCourseBonusClaimDeliveryPayload(prisma, data.claimId);
@@ -3402,7 +3402,7 @@ export async function updateAILeadStatusAction(
   formData: FormData
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("ai.leads.view");
     const prisma = requireDatabase();
     const data = updateAILeadStatusSchema.parse(formEntries(formData));
     await prisma.aILead.update({ where: { id: data.id }, data: { status: data.status } });
@@ -3428,7 +3428,7 @@ export async function sendAILeadEmailAction(
   formData: FormData
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("ai.leads.view");
     const prisma = requireDatabase();
     const data = sendAILeadEmailSchema.parse(formEntries(formData));
 

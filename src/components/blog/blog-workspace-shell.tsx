@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, BookOpen, FileText, FolderKanban, Images, LogIn, Settings, Users } from "lucide-react";
+import { BarChart3, BookOpen, FileText, FolderKanban, Images, LogIn, Settings, UserRound, Users } from "lucide-react";
 import { hasPermission } from "@/lib/admin/permissions";
 import { canUseGeneralAdmin, type BlogSessionUser } from "@/lib/blog/auth";
 import type { BlogLocale } from "@/lib/blog/constants";
@@ -60,10 +60,10 @@ export function BlogWorkspaceShell({
               ))}
             </div>
           </nav>
-          <div className="mt-6 hidden border-t border-border pt-5 lg:block"><p className="truncate text-sm font-semibold text-primary">{user.name}</p><p className="mt-1 truncate text-xs text-muted">{user.email}</p><p className="mt-2 text-[10px] font-bold uppercase tracking-[0.16em] text-accent">{isBlogOnly ? "Blog editor access" : mode === "admin" ? "Editorial admin" : "Writer access"}</p><div className="mt-4"><BlogSignOutButton callbackUrl={mode === "admin" ? `/${locale}/admin` : `/${locale}/writer`} /></div></div>
+          <div className="mt-6 hidden border-t border-border pt-5 lg:block"><p className="truncate text-sm font-semibold text-primary">{user.name}</p><p className="mt-1 truncate text-xs text-muted">{user.email}</p><p className="mt-2 text-[10px] font-bold uppercase tracking-[0.16em] text-accent">{isBlogOnly ? "Blog editor access" : mode === "admin" ? "Editorial admin" : "Writer access"}</p>{mode === "admin" ? <Link href={`/${locale}/admin/profile`} className="mt-3 inline-flex items-center gap-2 rounded-xl border border-border bg-background/70 px-3 py-2 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-primary"><UserRound className="size-3.5" />My admin profile</Link> : null}<div className="mt-3"><BlogSignOutButton callbackUrl={mode === "admin" ? `/${locale}/admin` : `/${locale}/writer`} /></div></div>
           {mode === "admin" && canAccessOperations ? <Link href={`/${locale}/admin`} className="mt-5 hidden items-center gap-2 text-xs text-muted hover:text-accent lg:inline-flex"><LogIn className="size-3.5" />Operations workspace</Link> : null}
         </aside>
-        <section className="min-w-0 flex-1 px-4 py-7 sm:px-7 lg:px-10 lg:py-10"><div className="mx-auto max-w-7xl"><header className="mb-8"><p className="eyebrow">{mode === "admin" ? "Editorial control room" : "Writer workspace"}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>{description ? <p className="mt-3 max-w-3xl text-sm leading-7 text-muted sm:text-base">{description}</p> : null}</header>{children}</div></section>
+        <section className={`min-w-0 flex-1 px-4 py-7 sm:px-7 lg:px-10 lg:py-10 ${mode === "admin" ? "pb-28 lg:pb-10" : ""}`}><div className="mx-auto max-w-7xl"><header className="mb-8"><p className="eyebrow">{mode === "admin" ? "Editorial control room" : "Writer workspace"}</p><h1 className="mt-2 text-balance text-[clamp(1.8rem,3.4vw,2.5rem)] font-semibold tracking-tight">{title}</h1>{description ? <p className="mt-3 max-w-3xl text-sm leading-7 text-muted sm:text-base">{description}</p> : null}{mode === "admin" && !canAccessOperations ? <div className="mt-4 flex flex-wrap gap-2"><Link href={`/${locale}/admin/profile`} className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent"><UserRound className="size-3.5" />My profile</Link></div> : null}</header>{children}</div></section>
       </div>
     </main>
   );

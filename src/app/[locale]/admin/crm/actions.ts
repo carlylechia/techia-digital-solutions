@@ -105,7 +105,7 @@ const createContactSchema = z.object({
 
 export async function createCrmContactAction(_prevState: CrmFormState, formData: FormData): Promise<CrmFormState> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("crm.manage");
     const prisma = requireDatabase();
     const data = createContactSchema.parse({
       locale: value(formData, "locale"),
@@ -261,7 +261,7 @@ const sendMessageSchema = z.object({
 
 export async function sendCrmMessageAction(_prevState: CrmFormState, formData: FormData): Promise<CrmFormState> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("crm.manage");
     const prisma = requireDatabase();
     const data = sendMessageSchema.parse({
       locale: value(formData, "locale"),
@@ -359,7 +359,7 @@ const logInboundSchema = z.object({
 
 export async function logCrmInboundAction(_prevState: CrmFormState, formData: FormData): Promise<CrmFormState> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("crm.manage");
     const prisma = requireDatabase();
     const data = logInboundSchema.parse({
       locale: value(formData, "locale"),
@@ -448,7 +448,7 @@ export async function draftAdminEmailAction(input: {
   history?: Array<{ direction: string; subject?: string | null; body: string; sentAt?: string | null }>;
 }): Promise<DraftEmailActionResult> {
   try {
-    await requireAdmin("requests.manage");
+    await requireAdmin("crm.manage");
     const data = draftSchema.parse(input);
     const draft = await draftAdminEmail({
       mode: data.mode,
@@ -614,7 +614,7 @@ export async function importOutreachProspectToCrmAction(input: {
   locale: "en" | "fr";
 }): Promise<CrmFormState> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("crm.manage");
     const prisma = requireDatabase();
     const locale = localeSchema.parse(input.locale);
     const prospectId = String(input.prospectId ?? "").slice(0, 64);
@@ -672,7 +672,7 @@ export async function graduateOutreachProspectToClientAction(input: {
   locale: "en" | "fr";
 }): Promise<CrmFormState> {
   try {
-    const actor = await requireAdmin("requests.manage");
+    const actor = await requireAdmin("crm.manage");
     const prisma = requireDatabase();
     const locale = localeSchema.parse(input.locale);
     const prospectId = String(input.prospectId ?? "").slice(0, 64);

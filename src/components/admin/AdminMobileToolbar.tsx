@@ -2,47 +2,65 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUp, Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { ArrowUp, LayoutDashboard, UserRound } from "lucide-react";
+import { cn } from "@/lib/utils";
 
+/**
+ * Floating mobile dock shared by every admin route. Keeps the workspace and
+ * self-service profile one thumb-tap away without covering page actions.
+ */
 export function AdminMobileToolbar({ locale }: { locale: string }) {
   const pathname = usePathname();
   const [showScrollTop, setShowScrollTop] = useState(false);
-  const isAdminHome = pathname === `/${locale}/admin`;
+  const base = `/${locale}/admin`;
+  const isWorkspace = pathname === base;
+  const isProfile = pathname === `${base}/profile`;
 
   useEffect(() => {
-    const onScroll = () => setShowScrollTop(window.scrollY > 320);
+    const onScroll = () => setShowScrollTop(window.scrollY > 360);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  function scrollToTop() {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  const itemClass = (active: boolean) =>
+    cn(
+      "inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold transition-colors",
+      active
+        ? "bg-gradient-to-r from-accent to-accent-2 text-[#001018] shadow-[0_8px_22px_-10px_rgba(34,211,238,0.8)]"
+        : "text-muted hover:bg-background/80 hover:text-primary",
+    );
 
   return (
-    <div className="fixed bottom-4 right-4 z-[60] flex flex-col items-end gap-3">
-      {showScrollTop ? (
-        <button
-          type="button"
-          onClick={scrollToTop}
-          aria-label="Scroll to top"
-          className="grid size-11 place-items-center rounded-full border border-border bg-surface text-primary shadow-lg transition hover:border-accent hover:text-accent"
-        >
-          <ArrowUp className="size-5" aria-hidden="true" />
-        </button>
-      ) : null}
-
-      {!isAdminHome ? (
-        <Link
-          href={`/${locale}/admin`}
-          aria-label="Open admin menu"
-          className="grid size-11 place-items-center rounded-full border border-accent/40 bg-accent text-[#001018] shadow-lg transition hover:bg-accent/90 lg:hidden"
-        >
-          <Menu className="size-5" aria-hidden="true" />
+    <nav
+      aria-label="Admin quick navigation"
+      className="admin-dock-in pointer-events-none fixed inset-x-0 bottom-0 z-[70] flex justify-center px-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] lg:hidden"
+    >
+      <div className="admin-glass pointer-events-auto flex max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-2xl border border-border/80 p-1.5 shadow-[0_18px_50px_-16px_rgba(8,20,36,0.65)]">
+        <Link href={base} aria-current={isWorkspace ? "page" : undefined} className={itemClass(isWorkspace)}>
+          <LayoutDashboard className="size-4 shrink-0" aria-hidden="true" />
+          Workspace
         </Link>
-      ) : null}
-    </div>
+        <Link
+          href={`${base}/profile`}
+          aria-current={isProfile ? "page" : undefined}
+          className={itemClass(isProfile)}
+        >
+          <UserRound className="size-4 shrink-0" aria-hidden="true" />
+          Profile
+        </Link>
+        {showScrollTop ? (
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            aria-label="Scroll to top"
+            className="grid size-10 shrink-0 place-items-center rounded-xl border border-border/70 bg-background/80 text-muted transition hover:border-accent/40 hover:text-accent"
+          >
+            <ArrowUp className="size-4" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+    </nav>
   );
 }

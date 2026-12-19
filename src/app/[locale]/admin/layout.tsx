@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { isLocale } from "@/content/site";
 import { AdminMobileToolbar } from "@/components/admin/AdminMobileToolbar";
 import { AdminPwaRegistration } from "@/components/admin/admin-pwa-registration";
+import { AdminRouteProgress } from "@/components/admin/admin-route-progress";
 
 export const metadata: Metadata = {
   manifest: "/admin/manifest.json",
@@ -30,6 +32,9 @@ export default async function AdminLayout({
   return (
     <div className="admin-portal">
       <AdminPwaRegistration />
+      <Suspense fallback={null}>
+        <AdminRouteProgress />
+      </Suspense>
       {children}
       <AdminMobileToolbar locale={locale} />
     </div>

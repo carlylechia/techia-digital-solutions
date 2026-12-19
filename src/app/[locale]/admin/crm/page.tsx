@@ -31,7 +31,7 @@ export default async function AdminCrmPage({ params }: { params: Promise<{ local
 
   const actor = await getAdminSessionUser();
   if (!actor) redirect(`/${locale}/admin`);
-  if (!hasPermission(actor.permissions, "requests.manage")) redirect(`/${locale}/admin`);
+  if (!hasPermission(actor.permissions, "crm.manage")) redirect(`/${locale}/admin`);
 
   const prisma = getPrisma();
   if (!prisma) {

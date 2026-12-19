@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Activity } from "lucide-react";
 import { getServerSession } from "next-auth";
 import { notFound, redirect } from "next/navigation";
 import { AdminLoginForm } from "@/components/admin/admin-login-form";
+import { AdminSubpageHeader } from "@/components/admin/admin-subpage-header";
 import { Logo } from "@/components/brand/Logo";
 import { isLocale, type Locale } from "@/content/site";
 import { authOptions } from "@/lib/auth";
@@ -57,7 +58,7 @@ export default async function AIUsagePage({
   }
 
   try {
-    await requireAdmin("requests.manage");
+    await requireAdmin("ai.usage.view");
   } catch {
     redirect("/admin");
   }
@@ -174,23 +175,19 @@ export default async function AIUsagePage({
   const baseHref = "/admin/ai-usage";
 
   return (
-    <main className="min-h-dvh bg-background px-3 py-8 text-primary sm:px-4 sm:py-12">
+    <main className="min-h-dvh bg-background px-3 pb-28 pt-5 text-primary sm:px-4 sm:pb-12 sm:pt-8">
       <div className="mx-auto max-w-7xl">
-        {/* Header */}
-        <div className="mb-6">
-          <Link
-            href="/admin"
-            className="text-xs text-muted hover:text-primary transition-colors"
-          >
-            ← Admin
-          </Link>
-          <h1 className="mt-1 text-2xl font-bold">AI Usage</h1>
-          <p className="text-sm text-muted">{total} total records</p>
-        </div>
+        <AdminSubpageHeader
+          locale={locale}
+          eyebrow="AI tools"
+          title="AI Usage"
+          description={`Request volume, token consumption, estimated cost and recovery health — ${total.toLocaleString()} total records.`}
+          icon={Activity}
+        />
 
         {/* Stats */}
-        <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div className="rounded-2xl border border-border bg-surface p-5">
+        <div className="admin-fade-in mb-8 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:grid-cols-4">
+          <div className="min-w-0 rounded-2xl border border-border bg-surface p-5">
             <p className="text-xs font-medium uppercase tracking-wider text-muted">
               Today requests
             </p>
@@ -322,8 +319,8 @@ export default async function AIUsagePage({
         </div>
 
         {/* Table */}
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-          <table className="w-full text-sm">
+        <div className="admin-scroll overflow-x-auto rounded-2xl border border-border bg-surface">
+          <table className="w-full min-w-[860px] text-sm">
             <thead>
               <tr className="border-b border-border text-left">
                 <th className="px-4 py-3 font-medium text-muted">Session</th>
@@ -369,7 +366,7 @@ export default async function AIUsagePage({
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="mt-4 flex items-center justify-between">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted">
               Page {page} of {totalPages}
             </p>
@@ -377,7 +374,7 @@ export default async function AIUsagePage({
               {page > 1 && (
                 <a
                   href={`${baseHref}?page=${page - 1}`}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm text-primary hover:border-accent transition-colors"
+                  className="rounded-xl border border-border bg-background/70 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:border-accent"
                 >
                   ← Previous
                 </a>
@@ -385,7 +382,7 @@ export default async function AIUsagePage({
               {page < totalPages && (
                 <a
                   href={`${baseHref}?page=${page + 1}`}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm text-primary hover:border-accent transition-colors"
+                  className="rounded-xl border border-border bg-background/70 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:border-accent"
                 >
                   Next →
                 </a>

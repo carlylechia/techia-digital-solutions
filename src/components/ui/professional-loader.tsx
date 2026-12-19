@@ -10,27 +10,38 @@ import { cn } from "@/lib/utils";
  */
 export function ProfessionalLoader({
   label,
+  description,
   size = "md",
   variant = "inline",
   className,
 }: {
   label?: string;
+  description?: string;
   size?: "sm" | "md" | "lg";
   variant?: "inline" | "overlay" | "fullScreen";
   className?: string;
 }) {
-  const dimensions = size === "sm" ? "size-16" : size === "lg" ? "size-40" : "size-24";
-  const coreSize = size === "sm" ? "size-2" : size === "lg" ? "size-6" : "size-4";
-  const labelTextSize = size === "sm" ? "text-[10px]" : size === "lg" ? "text-base" : "text-xs";
+  const dimensions = size === "sm" ? "size-16" : size === "lg" ? "size-36 sm:size-40" : "size-24";
+  const coreSize = size === "sm" ? "size-2" : size === "lg" ? "size-5" : "size-3.5";
+  const labelTextSize = size === "sm" ? "text-[10px]" : size === "lg" ? "text-sm sm:text-base" : "text-xs";
 
   const content = (
-    <div className={cn("flex flex-col items-center justify-center gap-4", className)}>
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className={cn("flex flex-col items-center justify-center gap-4 text-center", className)}
+    >
       <style>{`
         @keyframes techia-orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @keyframes techia-orbit-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
         @keyframes techia-pulse-glow { 0%,100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.18); } }
         @keyframes techia-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
         .techia-ring { transform-origin: 50% 50%; }
+        .techia-halo {
+          background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--accent-2) 45%, transparent) 120deg, transparent 240deg);
+          animation: techia-orbit 5.5s linear infinite;
+        }
         .techia-ring-1 { animation: techia-orbit 2.6s linear infinite; }
         .techia-ring-2 { animation: techia-orbit-rev 1.9s linear infinite; }
         .techia-ring-3 { animation: techia-orbit 1.3s linear infinite; }
@@ -43,14 +54,18 @@ export function ProfessionalLoader({
           color: transparent;
           animation: techia-shimmer 2.4s linear infinite;
         }
+        @media (prefers-reduced-motion: reduce) {
+          .techia-ring, .techia-core, .techia-halo, .techia-shimmer-text { animation: none !important; }
+        }
       `}</style>
 
       <div className={cn("relative", dimensions)}>
         {/* ambient glow */}
         <div className="absolute inset-0 -z-10 scale-150 rounded-full bg-accent-2/20 blur-2xl techia-core" />
         <div className="absolute inset-0 -z-10 scale-125 rounded-full bg-accent-3/10 blur-xl" />
+        <div className="absolute inset-2 -z-10 rounded-full p-[1.5px] techia-halo opacity-60" aria-hidden="true" />
 
-        <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full">
+        <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden="true">
           <defs>
             <linearGradient id="techia-grad-1" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stopColor="#2563eb" />
@@ -77,9 +92,12 @@ export function ProfessionalLoader({
           </g>
         </svg>
 
-        {/* orbiting node */}
-        <div className="techia-ring techia-ring-1 absolute inset-0">
-          <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 size-2 rounded-full bg-accent-2 shadow-[0_0_12px_#22d3ee]" />
+        {/* orbiting nodes */}
+        <div className="techia-ring techia-ring-1 absolute inset-0" aria-hidden="true">
+          <span className="absolute left-1/2 top-0 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent-2 shadow-[0_0_12px_#22d3ee]" />
+        </div>
+        <div className="techia-ring techia-ring-2 absolute inset-0" aria-hidden="true">
+          <span className="absolute bottom-0 left-1/2 size-1.5 -translate-x-1/2 translate-y-1/2 rounded-full bg-emerald-300 shadow-[0_0_10px_#6ee7b7]" />
         </div>
 
         {/* core */}
@@ -89,21 +107,28 @@ export function ProfessionalLoader({
       </div>
 
       {label ? (
-        <p className={cn("techia-shimmer-text font-semibold tracking-wide", labelTextSize)}>{label}</p>
+        <div className="grid max-w-xs gap-1.5 px-2">
+          <p className={cn("techia-shimmer-text font-semibold tracking-wide", labelTextSize)}>{label}</p>
+          {description ? <p className="text-xs leading-5 text-muted">{description}</p> : null}
+        </div>
       ) : null}
     </div>
   );
 
   if (variant === "fullScreen") {
     return (
-      <div className="fixed inset-0 z-[100] grid place-items-center bg-background/85 backdrop-blur-md">
+      <div className="fixed inset-0 z-[100] grid place-items-center overflow-hidden bg-background/85 px-4 backdrop-blur-xl">
+        <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+          <div className="absolute left-1/2 top-1/2 size-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent-2/12 blur-3xl" />
+          <div className="absolute left-1/3 top-1/3 size-56 rounded-full bg-accent-3/10 blur-3xl" />
+        </div>
         {content}
       </div>
     );
   }
   if (variant === "overlay") {
     return (
-      <div className="absolute inset-0 z-20 grid place-items-center rounded-[inherit] bg-background/70 backdrop-blur-md">
+      <div className="absolute inset-0 z-20 grid place-items-center rounded-[inherit] bg-background/70 px-4 backdrop-blur-md">
         {content}
       </div>
     );

@@ -39,6 +39,7 @@ import {
   Target,
   Trash2,
   UserPlus,
+  UserRound,
   Users,
   Wallet,
   X,
@@ -46,7 +47,7 @@ import {
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import {
   createAdminAction,
@@ -108,12 +109,18 @@ import {
   deleteRequestAction,
   deleteInquiryAction,
 } from "@/app/[locale]/admin/actions";
+import { AdminAvatar } from "@/components/admin/admin-avatar";
 import { AdminKanbanBoard } from "@/components/admin/admin-kanban-board";
 import { AiEmailAssistant } from "@/components/admin/ai-email-assistant";
 import { DatePicker } from "@/components/admin/date-picker";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useTheme } from "@/components/theme/theme-provider";
-import { ADMIN_PERMISSIONS, type AdminPermission } from "@/lib/admin/permissions";
+import {
+  ADMIN_PERMISSION_GROUPS,
+  ADMIN_PERMISSION_LABELS,
+  ADMIN_PERMISSIONS,
+  type AdminPermission,
+} from "@/lib/admin/permissions";
 import { SECTION_LABELS, createDefaultSection, parseSections, type PageSection, type SectionType } from "@/types/sections";
 import type { AdminDashboardData } from "@/lib/admin/dashboard";
 import type { Locale } from "@/content/site";
@@ -122,7 +129,9 @@ type CurrentUser = {
   id: string;
   email: string;
   name?: string | null;
+  avatarUrl?: string | null;
   role: string;
+  roleLabel?: string | null;
   roleLevel: number;
   permissions: string[];
 };
@@ -174,37 +183,6 @@ const labelMap: Record<string, string> = {
   PUBLISHED: "Published"
 };
 
-const permissionLabels: Record<AdminPermission, string> = {
-  "dashboard.view": "Dashboard",
-  "roles.manage": "Roles",
-  "admins.manage": "Admins",
-  "clients.manage": "Clients",
-  "projects.manage": "Projects",
-  "content.manage": "Content",
-  "processes.manage": "Processes",
-  "requests.manage": "Requests",
-  "settings.manage": "Settings",
-  "audit.view": "Audit",
-  "blog.dashboard.view": "Blog dashboard",
-  "blog.posts.create": "Create blog posts",
-  "blog.posts.edit.own": "Edit own blog posts",
-  "blog.posts.submit.own": "Submit own blog posts",
-  "blog.media.upload": "Upload blog media",
-  "blog.profile.edit.own": "Edit own author profile",
-  "blog.posts.manage": "Manage all blog posts",
-  "blog.posts.publish": "Publish blog posts",
-  "blog.writers.manage": "Manage blog writers",
-  "blog.categories.manage": "Manage blog categories",
-  "blog.media.manage": "Manage blog media",
-  "blog.audit.view": "View blog audit history",
-  "outreach.view": "View outreach engine",
-  "outreach.manage": "Manage outreach campaigns",
-  "outreach.send": "Send outreach email",
-  "academy.catalog.manage": "Manage academy catalog",
-  "academy.orders.view": "View academy orders",
-  "academy.orders.manage": "Manage academy orders"
-};
-
 function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
@@ -246,7 +224,7 @@ function statusTone(value: string): "default" | "good" | "warn" | "danger" | "qu
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="grid min-w-0 gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-muted">
+    <label className="grid min-w-0 gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">
       {label}
       {children}
     </label>
@@ -254,23 +232,27 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={cn("form-input min-w-0 w-full rounded-lg text-sm", props.className)} />;
+  return <input {...props} className={cn("form-input min-w-0 w-full rounded-xl text-sm normal-case tracking-normal", props.className)} />;
 }
 
 function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...props} className={cn("form-input min-h-24 min-w-0 w-full rounded-lg text-sm", props.className)} />;
+  return <textarea {...props} className={cn("form-input min-h-24 min-w-0 w-full rounded-xl text-sm normal-case tracking-normal", props.className)} />;
 }
 
 function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={cn("form-input min-w-0 w-full rounded-lg text-sm", props.className)} />;
+  return <select {...props} className={cn("form-input min-w-0 w-full rounded-xl text-sm normal-case tracking-normal", props.className)} />;
 }
 
-function SubmitButton({ children = "Save" }: { children?: React.ReactNode }) {
+function SubmitButton({ children = "Save", pendingLabel }: { children?: React.ReactNode; pendingLabel?: string }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className="btn-primary justify-center rounded-lg px-4 py-3 text-sm disabled:opacity-60">
+    <button
+      type="submit"
+      disabled={pending}
+      className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+    >
       {pending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-      {pending ? "Saving…" : children}
+      {pending ? pendingLabel || "Saving…" : children}
     </button>
   );
 }
@@ -308,15 +290,15 @@ function ActionForm({ action, className, successMessage, children }: {
     <form action={handleSubmit} className={className}>
       {children}
       {error && (
-        <div className="mt-2 flex items-start gap-2 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-400">
-          <X className="mt-0.5 size-3 shrink-0" />
-          <span className="break-words">{error}</span>
+        <div role="alert" className="mt-2 flex items-start gap-2 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-400">
+          <X className="mt-0.5 size-3.5 shrink-0" />
+          <span className="min-w-0 break-words">{error}</span>
         </div>
       )}
       {success && (
-        <div className="mt-2 flex items-start gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
-          <CheckCircle2 className="size-3 shrink-0" />
-          <span className="break-words">{successMessage ?? "Saved successfully"}</span>
+        <div role="status" className="mt-2 flex items-start gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-400">
+          <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />
+          <span className="min-w-0 break-words">{successMessage ?? "Saved successfully"}</span>
         </div>
       )}
     </form>
@@ -519,13 +501,18 @@ function InvoiceConfirmWidget({ invoiceId, invoiceTitle }: { invoiceId: string; 
 
 function Panel({ title, eyebrow, action, children }: { title: string; eyebrow?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="min-w-0 rounded-lg border border-border bg-surface p-4 shadow-sm md:p-5">
+    <section className="min-w-0 rounded-2xl border border-border/80 bg-surface/85 p-4 shadow-[0_20px_55px_-34px_rgba(8,20,36,0.5)] backdrop-blur-xl md:p-5">
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          {eyebrow ? <p className="text-xs font-bold uppercase tracking-[0.16em] text-accent">{eyebrow}</p> : null}
-          <h2 className="text-xl font-semibold text-primary">{title}</h2>
+        <div className="min-w-0">
+          {eyebrow ? (
+            <p className="inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-accent">
+              <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
+              {eyebrow}
+            </p>
+          ) : null}
+          <h2 className="mt-2 break-words text-lg font-semibold tracking-tight text-primary sm:text-xl">{title}</h2>
         </div>
-        {action}
+        {action ? <div className="min-w-0 shrink-0">{action}</div> : null}
       </div>
       {children}
     </section>
@@ -534,17 +521,18 @@ function Panel({ title, eyebrow, action, children }: { title: string; eyebrow?: 
 
 function MetricCard({ label, value, detail, icon: Icon }: { label: string; value: number | string; detail: string; icon: typeof LayoutDashboard }) {
   return (
-    <article className="min-w-0 rounded-lg border border-border bg-surface p-4">
-      <div className="flex items-start justify-between gap-3">
+    <article className="group relative min-w-0 overflow-hidden rounded-2xl border border-border/80 bg-surface/85 p-4 shadow-[0_18px_45px_-32px_rgba(8,20,36,0.5)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-accent/35">
+      <div className="pointer-events-none absolute -right-8 -top-10 size-24 rounded-full bg-accent-2/10 blur-2xl transition group-hover:bg-accent-2/20" aria-hidden="true" />
+      <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm text-muted">{label}</p>
-          <p className="mt-2 break-words text-3xl font-semibold text-primary">{value}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">{label}</p>
+          <p className="mt-2 break-words text-3xl font-semibold tracking-tight text-primary tabular-nums">{value}</p>
         </div>
-        <span className="grid size-10 place-items-center rounded-lg bg-accent/10 text-accent">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-accent/20 bg-gradient-to-br from-accent/15 to-accent-2/10 text-accent">
           <Icon className="size-5" />
         </span>
       </div>
-      <p className="mt-3 text-xs text-muted">{detail}</p>
+      <p className="relative mt-3 text-xs leading-5 text-muted">{detail}</p>
     </article>
   );
 }
@@ -576,8 +564,114 @@ function StatusForm({ locale, id, type, status, notes }: { locale: Locale; id: s
   );
 }
 
-function EmptyState({ title }: { title: string }) {
-  return <p className="rounded-lg border border-dashed border-border bg-background p-5 text-sm text-muted">{title}</p>;
+function EmptyState({ title, description }: { title: string; description?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/80 bg-background/60 px-5 py-8 text-center">
+      <span className="grid size-10 place-items-center rounded-2xl border border-border/70 bg-surface text-muted">
+        <FolderKanban className="size-5" />
+      </span>
+      <p className="max-w-sm text-sm font-medium break-words text-muted">{title}</p>
+      {description ? <p className="max-w-sm text-xs leading-5 break-words text-muted/80">{description}</p> : null}
+    </div>
+  );
+}
+
+function PermissionChecklist({ initialSelected = [] }: { initialSelected?: string[] }) {
+  const allowed = useMemo(() => new Set<string>(ADMIN_PERMISSIONS), []);
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set(initialSelected.filter((permission) => allowed.has(permission))),
+  );
+
+  function toggle(permission: string) {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(permission)) next.delete(permission);
+      else next.add(permission);
+      return next;
+    });
+  }
+
+  function toggleGroup(permissions: AdminPermission[]) {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      const allSelected = permissions.every((permission) => next.has(permission));
+      for (const permission of permissions) {
+        if (allSelected) next.delete(permission);
+        else next.add(permission);
+      }
+      return next;
+    });
+  }
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">Permissions checklist</p>
+          <p className="mt-1 text-xs text-muted">Grant only the workspace areas this role needs.</p>
+        </div>
+        <span className="shrink-0 rounded-full border border-accent/25 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent tabular-nums">
+          {selected.size} / {ADMIN_PERMISSIONS.length}
+        </span>
+      </div>
+
+      <div className="grid min-w-0 gap-2.5">
+        {ADMIN_PERMISSION_GROUPS.map((group) => {
+          const activeCount = group.permissions.filter((permission) => selected.has(permission)).length;
+          const allSelected = activeCount === group.permissions.length;
+          return (
+            <fieldset key={group.id} className="min-w-0 rounded-2xl border border-border/70 bg-surface/55 p-3">
+              <legend className="sr-only">{group.label}</legend>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
+                    {group.label}
+                    <span className="rounded-full border border-border bg-background px-2 py-0.5 text-[10px] font-semibold text-muted tabular-nums">
+                      {activeCount}/{group.permissions.length}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-[11px] leading-4 text-muted">{group.description}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.permissions)}
+                  className="shrink-0 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-muted transition hover:border-accent/40 hover:text-accent"
+                >
+                  {allSelected ? "Clear" : "Select all"}
+                </button>
+              </div>
+              <div className="mt-3 grid min-w-0 gap-1.5 sm:grid-cols-2">
+                {group.permissions.map((permission) => {
+                  const checked = selected.has(permission);
+                  return (
+                    <label
+                      key={permission}
+                      className={cn(
+                        "flex min-w-0 cursor-pointer items-start gap-2 rounded-xl border px-2.5 py-2 text-[13px] leading-5 transition",
+                        checked
+                          ? "border-accent/35 bg-accent/10 text-primary"
+                          : "border-transparent text-muted hover:border-border hover:bg-background/70 hover:text-primary",
+                      )}
+                    >
+                      <input
+                        className="mt-0.5 size-4 shrink-0 accent-cyan-400"
+                        type="checkbox"
+                        name="permissions"
+                        value={permission}
+                        checked={checked}
+                        onChange={() => toggle(permission)}
+                      />
+                      <span className="min-w-0 break-words">{ADMIN_PERMISSION_LABELS[permission]}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 const VALID_SECTIONS: SectionKey[] = ["overview", "clients", "projects", "requests", "content", "processes", "access", "audit"];
@@ -586,12 +680,17 @@ export function AdminWorkspace({ locale, data, currentUser }: AdminWorkspaceProp
   const searchParams = useSearchParams();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pendingSection, setPendingSection] = useState<SectionKey | null>(null);
+  const [isNavigating, startNavigation] = useTransition();
   const { theme, setTheme } = useTheme();
 
   const rawSection = searchParams.get("section") as SectionKey | null;
   const active: SectionKey = rawSection && VALID_SECTIONS.includes(rawSection) ? rawSection : "overview";
 
-  const can = useCallback((permission: AdminPermission) => currentUser.roleLevel >= 100 || (currentUser.permissions ?? []).includes(permission), [currentUser.permissions, currentUser.roleLevel]);
+  const can = useCallback(
+    (permission: AdminPermission) => (currentUser.permissions ?? []).includes(permission),
+    [currentUser.permissions],
+  );
 
   const navItems = useMemo(
     () =>
@@ -608,31 +707,98 @@ export function AdminWorkspace({ locale, data, currentUser }: AdminWorkspaceProp
     [can]
   );
 
+  const primaryNav = navItems.filter((item) => ["overview", "clients", "projects", "requests", "content", "processes"].includes(item.key));
+  const governanceNav = navItems.filter((item) => ["access", "audit"].includes(item.key));
+
   const aiLinks = useMemo(
-    () => [
-      {
-        href: "/admin/ai-conversations",
-        label: "AI Conversations",
-        description: "Review visitor chat sessions",
-        icon: MessageCircle,
-      },
-      {
-        href: "/admin/ai-leads",
-        label: "AI Leads",
-        description: "Track captured AI prospects",
-        icon: UserPlus,
-      },
-      {
-        href: "/admin/ai-usage",
-        label: "AI Usage",
-        description: "Monitor tokens and cost",
-        icon: Activity,
-      },
-    ],
-    []
+    () =>
+      [
+        {
+          href: `/${locale}/admin/ai-conversations`,
+          label: "AI Conversations",
+          description: "Visitor chat sessions",
+          icon: MessageCircle,
+          permission: "ai.conversations.view" as AdminPermission,
+        },
+        {
+          href: `/${locale}/admin/ai-leads`,
+          label: "AI Leads",
+          description: "Captured AI prospects",
+          icon: UserPlus,
+          permission: "ai.leads.view" as AdminPermission,
+        },
+        {
+          href: `/${locale}/admin/ai-usage`,
+          label: "AI Usage",
+          description: "Tokens and estimated cost",
+          icon: Activity,
+          permission: "ai.usage.view" as AdminPermission,
+        },
+      ].filter((item) => can(item.permission)),
+    [can, locale]
   );
 
+  const growthLinks = useMemo(() => {
+    const links: Array<{ href: string; label: string; description: string; icon: typeof Users; badge?: React.ReactNode }> = [];
+    if (can("crm.manage")) {
+      links.push({
+        href: `/${locale}/admin/crm`,
+        label: "CRM",
+        description: "Contacts, threads and AI email drafting",
+        icon: Users,
+      });
+    }
+    if (can("outreach.view")) {
+      links.push({
+        href: `/${locale}/admin/outreach`,
+        label: "SME Outreach",
+        description: "Discover, score and review outreach",
+        icon: Target,
+      });
+    }
+    if (can("academy.catalog.manage") || can("academy.orders.view") || can("academy.orders.manage")) {
+      links.push({
+        href: `/${locale}/admin/academy`,
+        label: "Academy",
+        description: "Catalog, pricing and orders",
+        icon: GraduationCap,
+      });
+    }
+    if (can("bonus_claims.manage")) {
+      links.push({
+        href: `/${locale}/admin/bonus-claims`,
+        label: "Bonus Claims",
+        description: "Verify proof and send bonus files",
+        icon: BookOpenText,
+        badge: data.stats.pendingBonusClaims > 0 ? <Pill tone="default">{data.stats.pendingBonusClaims}</Pill> : null,
+      });
+    }
+    return links;
+  }, [can, data.stats.pendingBonusClaims, locale]);
+
+  const editorialLinks = useMemo(() => {
+    const links: Array<{ href: string; label: string; description: string; icon: typeof Users }> = [];
+    if (can("blog.dashboard.view")) {
+      links.push({
+        href: `/${locale}/admin/blog`,
+        label: "Editorial Studio",
+        description: "Insights, writers and publishing",
+        icon: BookOpenText,
+      });
+      if (currentUser.roleLevel >= 100) {
+        links.push({
+          href: `/${locale}/admin/blog/social-share`,
+          label: "Social Share Kit",
+          description: "Captions and branded graphics",
+          icon: Sparkles,
+        });
+      }
+    }
+    return links;
+  }, [can, currentUser.roleLevel, locale]);
+
   const assignableRoles = data.roles.filter((role) => currentUser.roleLevel >= 100 || role.level < currentUser.roleLevel);
+
   function chooseSection(next: SectionKey) {
     const params = new URLSearchParams(searchParams.toString());
     if (next === "overview") {
@@ -640,243 +806,372 @@ export function AdminWorkspace({ locale, data, currentUser }: AdminWorkspaceProp
     } else {
       params.set("section", next);
     }
-    router.push(`?${params.toString()}`, { scroll: false });
+    setPendingSection(next);
     setMenuOpen(false);
+    const query = params.toString();
+    startNavigation(() => {
+      router.push(query ? `?${query}` : `/${locale}/admin`, { scroll: false });
+    });
   }
 
-  const sidebar = (
-    <aside className="flex h-full min-h-0 flex-col border-r border-border bg-surface">
-      <div className="border-b border-border p-4">
-        <div className="flex items-center gap-3">
-          <div className="grid size-11 place-items-center rounded-lg bg-accent/10 text-accent">
-            <Sparkles className="size-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-primary">teChia Admin</p>
-            <p className="truncate text-xs text-muted">{currentUser.email}</p>
-          </div>
-        </div>
-      </div>
-      <nav className="min-h-0 flex-1 overflow-y-auto p-3">
-        <div className="grid gap-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => chooseSection(item.key as SectionKey)}
-                className={cn(
-                  "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-sm font-semibold transition",
-                  active === item.key ? "bg-accent text-[#001018]" : "text-muted hover:bg-background hover:text-primary"
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-3">
-                  <Icon className="size-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                <ChevronRight className="size-4 shrink-0" />
-              </button>
-            );
-          })}
-        </div>
-        {can("requests.manage") || can("academy.catalog.manage") || can("academy.orders.view") ? (
-          <div className="mt-5 grid gap-2 border-t border-border pt-4">
-            <p className="px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
-              Academy
-            </p>
-            {can("academy.catalog.manage") || can("academy.orders.view") ? (
-              <Link
-                href="/admin/academy"
-                className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-background"
-              >
-                <span className="flex min-w-0 items-start gap-3">
-                  <GraduationCap className="mt-0.5 size-4 shrink-0 text-accent" />
-                  <span className="min-w-0">
-                    <span className="block break-words text-sm font-semibold text-primary">
-                      Academy Catalog
-                    </span>
-                    <span className="mt-0.5 block break-words text-xs text-muted">
-                      Add courses, manage packs, prices and orders
-                    </span>
-                  </span>
-                </span>
-                <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted" />
-              </Link>
-            ) : null}
-            {can("requests.manage") ? (
-            <Link
-              href="/admin/bonus-claims"
-              className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-background"
-            >
-              <span className="flex min-w-0 items-start gap-3">
-                <BookOpenText className="mt-0.5 size-4 shrink-0 text-accent" />
-                <span className="min-w-0">
-                  <span className="block break-words text-sm font-semibold text-primary">
-                    Bonus Claims
-                  </span>
-                  <span className="mt-0.5 block break-words text-xs text-muted">
-                    Verify buyer proof and send the full bonus bundle
-                  </span>
-                </span>
-              </span>
-              <Pill tone="default">{data.stats.pendingBonusClaims}</Pill>
-            </Link>
-            ) : null}
-          </div>
-        ) : null}
-        {can("requests.manage") || can("outreach.view") ? (
-          <div className="mt-5 grid gap-2 border-t border-border pt-4">
-            <p className="px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-accent">Growth</p>
-            {can("requests.manage") ? (
-              <Link
-                href="/admin/crm"
-                className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-background"
-              >
-                <span className="flex min-w-0 items-start gap-3">
-                  <Users className="mt-0.5 size-4 shrink-0 text-accent" />
-                  <span className="min-w-0">
-                    <span className="block break-words text-sm font-semibold text-primary">CRM</span>
-                    <span className="mt-0.5 block break-words text-xs text-muted">
-                      Contacts, conversations and AI-assisted email
-                    </span>
-                  </span>
-                </span>
-                <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted" />
-              </Link>
-            ) : null}
-            {can("outreach.view") ? (
-            <Link
-              href="/admin/outreach"
-              className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-background"
-            >
-              <span className="flex min-w-0 items-start gap-3">
-                <Target className="mt-0.5 size-4 shrink-0 text-accent" />
-                <span className="min-w-0">
-                  <span className="block break-words text-sm font-semibold text-primary">SME Outreach</span>
-                  <span className="mt-0.5 block break-words text-xs text-muted">
-                    Discover, score, review and track outreach
-                  </span>
-                </span>
-              </span>
-              <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted" />
-            </Link>
-            ) : null}
-          </div>
-        ) : null}
-        {can("blog.dashboard.view") ? (
-          <div className="mt-5 grid gap-2 border-t border-border pt-4">
-            <p className="px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-accent">Editorial</p>
-            <Link href="/admin/blog" className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-background">
-              <span className="flex min-w-0 items-start gap-3"><BookOpenText className="mt-0.5 size-4 shrink-0 text-accent" /><span className="min-w-0"><span className="block text-sm font-semibold text-primary">Editorial Studio</span><span className="mt-0.5 block text-xs text-muted">Review and publish teChia insights</span></span></span><ExternalLink className="mt-0.5 size-4 shrink-0 text-muted" />
-            </Link>
-            {currentUser.roleLevel >= 100 ? (
-              <Link href="/admin/blog/social-share" className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-background">
-                <span className="flex min-w-0 items-start gap-3"><Sparkles className="mt-0.5 size-4 shrink-0 text-accent" /><span className="min-w-0"><span className="block text-sm font-semibold text-primary">Social Share Kit</span><span className="mt-0.5 block text-xs text-muted">Generate captions and branded graphics from articles.</span></span></span><ExternalLink className="mt-0.5 size-4 shrink-0 text-muted" />
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
-        {can("dashboard.view") ? (
-          <div className="mt-5 grid gap-2 border-t border-border pt-4">
-            <p className="px-3 text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
-              AI
-            </p>
-            {aiLinks.map((item) => {
-              const Icon = item.icon;
-              return (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  className="flex w-full items-start justify-between gap-3 rounded-lg px-3 py-3 text-left transition hover:bg-background"
-                >
-                  <span className="flex min-w-0 items-start gap-3">
-                    <Icon className="mt-0.5 size-4 shrink-0 text-accent" />
-                    <span className="min-w-0">
-                      <span className="block break-words text-sm font-semibold text-primary">
-                        {item.label}
-                      </span>
-                      <span className="mt-0.5 block break-words text-xs text-muted">
-                        {item.description}
-                      </span>
-                    </span>
-                  </span>
-                  <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted" />
-                </a>
-              );
-            })}
-          </div>
-        ) : null}
-      </nav>
-      <div className="grid gap-2 border-t border-border p-3">
-        <button className="flex items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-semibold text-primary" type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
-          {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          {theme === "dark" ? "Light mode" : "Dark mode"}
-        </button>
-        <button className="flex items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-semibold text-primary" type="button" onClick={() => signOut({ callbackUrl: "/admin" })}>
-          <LogOut className="size-4" />
-          Sign out
-        </button>
-      </div>
-    </aside>
-  );
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
 
-  return (
-    <main className="min-h-dvh overflow-hidden bg-background text-primary">
-      <div className="grid h-dvh min-h-dvh min-w-0 lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <div className="hidden min-h-0 lg:block">{sidebar}</div>
+  useEffect(() => {
+    const onProfileUpdated = () => router.refresh();
+    window.addEventListener("admin-profile-updated", onProfileUpdated);
+    return () => window.removeEventListener("admin-profile-updated", onProfileUpdated);
+  }, [router]);
 
-        {menuOpen ? (
-          <div className="fixed inset-0 z-50 lg:hidden">
-            <button className="absolute inset-0 bg-primary/35 backdrop-blur-md" type="button" aria-label="Close admin menu" onClick={() => setMenuOpen(false)} />
-            <div className="relative h-full w-[min(18rem,calc(100vw-0.75rem))] overflow-hidden shadow-2xl">{sidebar}</div>
+  const activeLabel = navItems.find((item) => item.key === active)?.label || "Command";
+  const roleLabel = currentUser.roleLabel || currentUser.role.replace(/_/g, " ");
+
+  function renderSidebar({ showClose = false }: { showClose?: boolean }) {
+    return (
+      <aside className="flex h-full min-h-0 w-full flex-col border-r border-border/70 bg-surface-strong/85 backdrop-blur-2xl">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 px-4 py-4">
+          <Link
+            href={`/${locale}/admin`}
+            onClick={() => setMenuOpen(false)}
+            className="group flex min-w-0 items-center gap-3"
+          >
+            <span className="relative grid size-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent via-accent-2 to-emerald-400 text-[#001018] shadow-[0_10px_30px_-10px_rgba(34,211,238,0.7)]">
+              <Sparkles className="size-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-bold tracking-tight text-primary">teChia Admin</span>
+              <span className="block truncate text-[11px] font-medium text-muted">Operations workspace</span>
+            </span>
+          </Link>
+          {showClose ? (
             <button
-              className="absolute right-4 top-4 grid size-12 place-items-center rounded-full border border-accent/50 bg-background/80 text-primary shadow-glow backdrop-blur-xl"
               type="button"
-              aria-label="Close admin menu"
               onClick={() => setMenuOpen(false)}
+              className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-background/70 text-muted transition hover:border-accent/40 hover:text-primary"
+              aria-label="Close admin menu"
             >
               <X className="size-5" />
             </button>
+          ) : null}
+        </div>
+
+        <nav aria-label="Admin workspace navigation" className="admin-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4">
+          {primaryNav.length ? (
+            <div>
+              <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-muted/80">Workspace</p>
+              <div className="grid gap-1">
+                {primaryNav.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = active === item.key;
+                  const isPending = pendingSection === item.key && isNavigating;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => chooseSection(item.key as SectionKey)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={cn(
+                        "group relative flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-all duration-200",
+                        isActive
+                          ? "bg-gradient-to-r from-accent to-accent-2 text-[#001018] shadow-[0_10px_28px_-12px_rgba(34,211,238,0.65)]"
+                          : "text-muted hover:bg-background/75 hover:text-primary",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon className={cn("size-4 shrink-0", isActive ? "text-[#001018]" : "text-accent")} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {isPending ? (
+                        <Loader2 className="size-4 shrink-0 animate-spin" />
+                      ) : (
+                        <ChevronRight className={cn("size-4 shrink-0 transition-transform", isActive ? "text-[#001018]" : "text-muted/50 group-hover:translate-x-0.5 group-hover:text-primary")} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {growthLinks.length ? (
+            <div className="mt-5 border-t border-border/60 pt-4">
+              <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-muted/80">Growth &amp; revenue</p>
+              <div className="grid gap-1">
+                {growthLinks.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMenuOpen(false)}
+                      className="group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-200 hover:bg-background/75"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon className="size-4 shrink-0 text-accent" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-primary">{item.label}</span>
+                          <span className="mt-0.5 block truncate text-[11px] text-muted">{item.description}</span>
+                        </span>
+                      </span>
+                      {item.badge ?? <ExternalLink className="size-3.5 shrink-0 text-muted/60 transition group-hover:text-accent" />}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {editorialLinks.length ? (
+            <div className="mt-5 border-t border-border/60 pt-4">
+              <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-muted/80">Editorial</p>
+              <div className="grid gap-1">
+                {editorialLinks.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMenuOpen(false)}
+                      className="group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-200 hover:bg-background/75"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon className="size-4 shrink-0 text-accent" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-primary">{item.label}</span>
+                          <span className="mt-0.5 block truncate text-[11px] text-muted">{item.description}</span>
+                        </span>
+                      </span>
+                      <ExternalLink className="size-3.5 shrink-0 text-muted/60 transition group-hover:text-accent" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {aiLinks.length ? (
+            <div className="mt-5 border-t border-border/60 pt-4">
+              <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-muted/80">AI tools</p>
+              <div className="grid gap-1">
+                {aiLinks.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMenuOpen(false)}
+                      className="group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-200 hover:bg-background/75"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon className="size-4 shrink-0 text-accent" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-primary">{item.label}</span>
+                          <span className="mt-0.5 block truncate text-[11px] text-muted">{item.description}</span>
+                        </span>
+                      </span>
+                      <ExternalLink className="size-3.5 shrink-0 text-muted/60 transition group-hover:text-accent" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {governanceNav.length ? (
+            <div className="mt-5 border-t border-border/60 pt-4">
+              <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-muted/80">Governance</p>
+              <div className="grid gap-1">
+                {governanceNav.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = active === item.key;
+                  const isPending = pendingSection === item.key && isNavigating;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => chooseSection(item.key as SectionKey)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={cn(
+                        "group relative flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-all duration-200",
+                        isActive
+                          ? "bg-gradient-to-r from-accent to-accent-2 text-[#001018] shadow-[0_10px_28px_-12px_rgba(34,211,238,0.65)]"
+                          : "text-muted hover:bg-background/75 hover:text-primary",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon className={cn("size-4 shrink-0", isActive ? "text-[#001018]" : "text-accent")} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {isPending ? (
+                        <Loader2 className="size-4 shrink-0 animate-spin" />
+                      ) : (
+                        <ChevronRight className={cn("size-4 shrink-0", isActive ? "text-[#001018]" : "text-muted/50")} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </nav>
+
+        <div className="shrink-0 border-t border-border/70 p-3">
+          <Link
+            href={`/${locale}/admin/profile`}
+            onClick={() => setMenuOpen(false)}
+            className="group flex min-w-0 items-center gap-3 rounded-2xl border border-border/70 bg-background/70 p-2.5 transition hover:border-accent/40 hover:bg-background"
+          >
+            <AdminAvatar name={currentUser.name} email={currentUser.email} src={currentUser.avatarUrl} size="sm" ring={false} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-primary">{currentUser.name || "Admin user"}</span>
+              <span className="block truncate text-[11px] text-muted">{currentUser.email}</span>
+            </span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent transition group-hover:bg-accent group-hover:text-[#001018]">
+              <UserRound className="size-4" />
+            </span>
+          </Link>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-background/70 px-3 py-2 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-primary"
+              type="button"
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            >
+              {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+              {theme === "dark" ? "Light" : "Dark"}
+            </button>
+            <button
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-background/70 px-3 py-2 text-xs font-semibold text-muted transition hover:border-rose-400/40 hover:text-rose-300"
+              type="button"
+              onClick={() => signOut({ callbackUrl: `/${locale}/admin` })}
+            >
+              <LogOut className="size-3.5" />
+              Sign out
+            </button>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <main className="relative min-h-dvh overflow-hidden bg-background text-primary">
+      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+        <div className="absolute -left-32 top-0 size-96 rounded-full bg-accent-2/10 blur-3xl" />
+        <div className="absolute right-0 top-1/3 size-96 rounded-full bg-accent-3/8 blur-3xl" />
+        <div className="absolute bottom-0 left-1/3 size-96 rounded-full bg-emerald-400/8 blur-3xl" />
+      </div>
+
+      <div className="grid h-dvh min-h-dvh min-w-0 lg:grid-cols-[19rem_minmax(0,1fr)]">
+        <div className="hidden min-h-0 min-w-0 lg:block">{renderSidebar({})}</div>
+
+        {menuOpen ? (
+          <div className="fixed inset-0 z-[80] lg:hidden">
+            <button
+              className="admin-fade-in absolute inset-0 bg-slate-950/55 backdrop-blur-sm"
+              type="button"
+              aria-label="Close admin menu"
+              onClick={() => setMenuOpen(false)}
+            />
+            <div
+              id="admin-sidebar-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Admin navigation"
+              className="admin-drawer-in relative h-full w-[min(19rem,calc(100vw-1rem))] overflow-hidden shadow-2xl"
+            >
+              {renderSidebar({ showClose: true })}
+            </div>
           </div>
         ) : null}
 
         <section className="flex min-h-0 min-w-0 flex-col">
-          <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3 sm:px-4 md:px-6">
+          <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background/80 px-3 backdrop-blur-xl sm:px-5 lg:px-6">
             <div className="flex min-w-0 items-center gap-3">
-              <button className="grid size-10 place-items-center rounded-lg border border-border bg-background lg:hidden" type="button" aria-label="Open admin menu" onClick={() => setMenuOpen(true)}>
+              <button
+                className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-surface/80 text-primary transition hover:border-accent/40 hover:text-accent lg:hidden"
+                type="button"
+                aria-label="Open admin menu"
+                aria-controls="admin-sidebar-drawer"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen(true)}
+              >
                 <Menu className="size-5" />
               </button>
               <div className="min-w-0">
-                <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-muted">
                   <button
                     type="button"
                     onClick={() => chooseSection("overview")}
-                    className="shrink-0 font-semibold uppercase tracking-[0.14em] text-accent hover:underline"
+                    className="shrink-0 font-bold uppercase tracking-[0.14em] text-accent hover:underline"
                   >
                     Admin
                   </button>
                   {active !== "overview" && (
                     <>
                       <ChevronRight className="size-3 shrink-0 text-muted" />
-                      <span className="truncate font-medium text-primary">
-                        {navItems.find((item) => item.key === active)?.label || "Command"}
-                      </span>
+                      <span className="truncate text-primary">{activeLabel}</span>
                     </>
                   )}
                 </nav>
-                <h1 className="truncate text-lg font-semibold text-primary md:text-xl">{navItems.find((item) => item.key === active)?.label || "Command"}</h1>
+                <h1 className="truncate text-base font-semibold tracking-tight text-primary sm:text-lg md:text-xl">
+                  {activeLabel}
+                </h1>
               </div>
             </div>
-            <div className="hidden items-center gap-2 md:flex">
-              <Pill tone="quiet">{(currentUser.role ?? "admin").replace(/_/g, " ")}</Pill>
-              <Pill tone="good">Secure session</Pill>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {isNavigating ? (
+                <span className="hidden items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-2.5 py-1.5 text-[11px] font-semibold text-accent sm:inline-flex">
+                  <Loader2 className="size-3.5 animate-spin" /> Loading
+                </span>
+              ) : null}
+              <span className="hidden items-center gap-2 xl:inline-flex">
+                <Pill tone="quiet">{roleLabel}</Pill>
+                <Pill tone="good">Secure session</Pill>
+              </span>
+              <Link
+                href={`/${locale}/admin/profile`}
+                className="group hidden items-center gap-2.5 rounded-full border border-border/70 bg-surface/70 py-1 pl-1 pr-3 transition hover:border-accent/40 hover:bg-surface sm:flex"
+                aria-label="Open your profile"
+              >
+                <AdminAvatar name={currentUser.name} email={currentUser.email} src={currentUser.avatarUrl} size="xs" ring={false} />
+                <span className="max-w-[8rem] truncate text-xs font-semibold text-primary group-hover:text-accent">
+                  {currentUser.name || "My profile"}
+                </span>
+              </Link>
+              <Link
+                href={`/${locale}/admin/profile`}
+                className="rounded-full transition hover:opacity-85 sm:hidden"
+                aria-label="Open your profile"
+              >
+                <AdminAvatar name={currentUser.name} email={currentUser.email} src={currentUser.avatarUrl} size="sm" />
+              </Link>
             </div>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4 md:p-6">
-            <div className="mx-auto w-full max-w-[120rem]">
-              {active === "overview" ? <Overview data={data} can={can} /> : null}
+          {isNavigating ? (
+            <div className="h-0.5 w-full shrink-0 overflow-hidden bg-accent/10" role="presentation">
+              <div className="admin-progress-bar h-full w-1/2 bg-gradient-to-r from-accent via-accent-2 to-emerald-400" />
+            </div>
+          ) : null}
+
+          <div className="admin-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+            <div className={cn(
+              "mx-auto w-full max-w-[100rem] px-3 pb-28 pt-4 transition-opacity duration-200 sm:px-5 sm:pt-5 lg:px-7 lg:pb-8 lg:pt-7",
+              isNavigating && "opacity-60",
+            )}>
+              {active === "overview" ? <Overview data={data} can={can} locale={locale} /> : null}
               {active === "clients" && can("clients.manage") ? <Clients data={data} locale={locale} /> : null}
               {active === "projects" && can("projects.manage") ? <Projects data={data} locale={locale} /> : null}
               {active === "requests" && can("requests.manage") ? <Requests data={data} locale={locale} /> : null}
@@ -892,10 +1187,43 @@ export function AdminWorkspace({ locale, data, currentUser }: AdminWorkspaceProp
   );
 }
 
-function Overview({ data, can }: { data: AdminDashboardData; can: (permission: AdminPermission) => boolean }) {
+function Overview({ data, can, locale }: { data: AdminDashboardData; can: (permission: AdminPermission) => boolean; locale: Locale }) {
+  const aiCards = [
+    {
+      href: `/${locale}/admin/ai-conversations`,
+      label: "AI Conversations",
+      description: "Inspect chat sessions, message counts, and conversation status.",
+      icon: MessageCircle,
+      permission: "ai.conversations.view" as AdminPermission,
+    },
+    {
+      href: `/${locale}/admin/ai-leads`,
+      label: "AI Leads",
+      description: "See leads captured by the public AI consultant and review follow-up quality.",
+      icon: UserPlus,
+      permission: "ai.leads.view" as AdminPermission,
+    },
+    {
+      href: `/${locale}/admin/ai-usage`,
+      label: "AI Usage",
+      description: "Monitor request volume, token usage, and estimated AI cost.",
+      icon: Activity,
+      permission: "ai.usage.view" as AdminPermission,
+    },
+  ].filter((item) => can(item.permission));
+
+  const canViewAcademy =
+    can("academy.catalog.manage") || can("academy.orders.view") || can("academy.orders.manage");
+  const canViewBonusClaims = can("bonus_claims.manage");
+  const canViewCrm = can("crm.manage");
+  const canViewOutreach = can("outreach.view");
+  const hasGrowthSection = canViewAcademy || canViewBonusClaims || canViewCrm || canViewOutreach;
+  const showPipeline = can("requests.manage");
+  const showAudit = can("audit.view");
+
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-4 min-[420px]:grid-cols-2 xl:grid-cols-6">
+    <div className="admin-fade-in grid min-w-0 gap-5">
+      <div className="grid gap-3 min-[420px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
         <MetricCard icon={Users} label="Clients" value={data.stats.clients} detail="Accounts in CRM" />
         <MetricCard icon={ClipboardList} label="Active projects" value={data.stats.activeProjects} detail="Planned, active, or review" />
         <MetricCard icon={Activity} label="Inbound" value={data.stats.leads + data.stats.contacts + data.stats.demos} detail="Leads, contacts, demos" />
@@ -904,148 +1232,99 @@ function Overview({ data, can }: { data: AdminDashboardData; can: (permission: A
         <MetricCard icon={BookOpenText} label="Bonus claims" value={data.stats.pendingBonusClaims} detail="Academy claims awaiting closure" />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.25fr_0.75fr]">
-        {can("requests.manage") ? (
-          <Panel title="Pipeline Snapshot" eyebrow="Requests">
-            <div className="grid gap-3 md:grid-cols-3">
-              {(["lead", "contact", "demo"] as const).map((type) => (
-                <div key={type} className="rounded-lg border border-border bg-background p-4">
-                  <p className="text-sm font-semibold capitalize text-primary">{type}</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {statusOptions.map((status) => (
-                      <Pill key={status} tone={statusTone(status)}>
-                        {labelMap[status]}: {data.statusCounts[type][status]}
-                      </Pill>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Panel>
-        ) : null}
-
-        <Panel title="Recent Audit" eyebrow="Control">
-          <div className="grid gap-3">
-            {data.auditLogs.slice(0, 6).map((log) => (
-              <div key={log.id} className="rounded-lg border border-border bg-background p-3">
-                <p className="text-sm font-semibold text-primary">{log.action}</p>
-                <p className="text-xs text-muted">{log.actor} · {formatDate(log.createdAt)}</p>
-              </div>
-            ))}
-            {!data.auditLogs.length ? <EmptyState title="No audit events yet." /> : null}
-          </div>
-        </Panel>
-      </div>
-
-      {can("dashboard.view") ? (
-        <Panel title="AI Dashboards" eyebrow="Tools">
-          <div className="grid gap-3 md:grid-cols-3">
-            {[
-              {
-                href: "/admin/ai-conversations",
-                label: "AI Conversations",
-                description: "Inspect chat sessions, message counts, and conversation status.",
-                icon: MessageCircle,
-              },
-              {
-                href: "/admin/ai-leads",
-                label: "AI Leads",
-                description: "See leads captured by the public AI consultant and review follow-up quality.",
-                icon: UserPlus,
-              },
-              {
-                href: "/admin/ai-usage",
-                label: "AI Usage",
-                description: "Monitor request volume, token usage, and estimated AI cost.",
-                icon: Activity,
-              },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  className="rounded-lg border border-border bg-background p-4 transition hover:border-accent/40 hover:bg-surface"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent">
-                      <Icon className="size-5" />
+      {showPipeline || showAudit ? (
+        <div className={cn("grid gap-5", showPipeline && showAudit && "xl:grid-cols-[1.25fr_0.75fr]")}>
+          {showPipeline ? (
+            <Panel title="Pipeline Snapshot" eyebrow="Requests">
+              <div className="grid gap-3 md:grid-cols-3">
+                {(["lead", "contact", "demo"] as const).map((type) => (
+                  <div key={type} className="min-w-0 rounded-2xl border border-border/70 bg-background/70 p-4">
+                    <p className="text-sm font-semibold capitalize text-primary">{type}</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {statusOptions.map((status) => (
+                        <Pill key={status} tone={statusTone(status)}>
+                          {labelMap[status]}: {data.statusCounts[type][status]}
+                        </Pill>
+                      ))}
                     </div>
-                    <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted" />
                   </div>
-                  <h3 className="mt-4 text-base font-semibold text-primary">{item.label}</h3>
-                  <p className="mt-2 text-sm leading-6 text-muted">{item.description}</p>
-                </a>
-              );
-            })}
+                ))}
+              </div>
+            </Panel>
+          ) : null}
+
+          {showAudit ? (
+            <Panel title="Recent Audit" eyebrow="Control">
+              <div className="grid gap-2.5">
+                {data.auditLogs.slice(0, 6).map((log) => (
+                  <div key={log.id} className="min-w-0 rounded-xl border border-border/70 bg-background/70 p-3">
+                    <p className="break-words text-sm font-semibold text-primary">{log.action}</p>
+                    <p className="mt-0.5 break-words text-xs text-muted">{log.actor} · {formatDate(log.createdAt)}</p>
+                  </div>
+                ))}
+                {!data.auditLogs.length ? <EmptyState title="No audit events yet." /> : null}
+              </div>
+            </Panel>
+          ) : null}
+        </div>
+      ) : null}
+
+      {hasGrowthSection ? (
+        <Panel title="Growth & Revenue" eyebrow="Workspace">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {canViewCrm ? (
+              <OverviewCard
+                href={`/${locale}/admin/crm`}
+                icon={Users}
+                label="CRM"
+                description="Contacts, email threads, and AI-assisted replies in one pipeline."
+              />
+            ) : null}
+            {canViewOutreach ? (
+              <OverviewCard
+                href={`/${locale}/admin/outreach`}
+                icon={Target}
+                label="SME Outreach"
+                description="Discover local businesses, score opportunity, and review every message before it sends."
+              />
+            ) : null}
+            {canViewAcademy ? (
+              <OverviewCard
+                href={`/${locale}/admin/academy`}
+                icon={GraduationCap}
+                label="Academy Catalog & Orders"
+                description="Manage courses and packs, update prices and Chariow mappings, and review orders."
+              />
+            ) : null}
+            {canViewBonusClaims ? (
+              <OverviewCard
+                href={`/${locale}/admin/bonus-claims`}
+                icon={BookOpenText}
+                label="Bonus Claims"
+                description="Verify buyer proof and deliver requested bonus files from one queue."
+              >
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Pill tone="default">{data.stats.pendingBonusClaims} open</Pill>
+                  <Pill tone="quiet">{data.stats.bonusClaims} total</Pill>
+                </div>
+              </OverviewCard>
+            ) : null}
           </div>
         </Panel>
       ) : null}
 
-      {can("outreach.view") ? (
-        <Panel title="Growth Engine" eyebrow="Outreach">
-          <Link
-            href="/admin/outreach"
-            className="group flex flex-col gap-3 rounded-lg border border-border bg-background p-4 transition hover:border-accent/40 hover:bg-surface"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent">
-                <Target className="size-5" />
-              </div>
-              <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-primary">SME Outreach console</h3>
-              <p className="mt-2 text-sm leading-6 text-muted">
-                Discover local businesses, score their digital opportunity from evidence, review every message before it
-                is sent, and track replies, meetings and conversions.
-              </p>
-            </div>
-          </Link>
-        </Panel>
-      ) : null}
-
-      {can("requests.manage") ? (
-        <Panel title="Academy Operations" eyebrow="Courses">
-          <div className="grid gap-3">
-            <Link
-              href="/admin/academy"
-              className="group flex flex-col gap-3 rounded-lg border border-border bg-background p-4 transition hover:border-accent/40 hover:bg-surface"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="grid size-10 place-items-center rounded-lg bg-accent/10 text-accent">
-                  <BookOpenText className="size-5" />
-                </div>
-                <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted transition group-hover:text-accent" />
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-primary">Academy Catalog & Orders</h3>
-                <p className="mt-2 text-sm leading-6 text-muted">
-                  Manage courses and packs, update prices and Chariow mappings, publish catalog changes, and review academy orders.
-                </p>
-              </div>
-            </Link>
-            <Link
-              href="/admin/bonus-claims"
-              className="group flex flex-col gap-3 rounded-lg border border-border bg-background p-4 transition hover:border-accent/40 hover:bg-surface"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="grid size-10 place-items-center rounded-lg bg-accent/10 text-accent">
-                  <BookOpenText className="size-5" />
-                </div>
-                <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted transition group-hover:text-accent" />
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-primary">Academy Bonus Claims</h3>
-                <p className="mt-2 text-sm leading-6 text-muted">
-                  Review buyer proof, verify official pack purchases, and deliver the requested bonus files from one admin queue.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Pill tone="default">{data.stats.pendingBonusClaims} open</Pill>
-                <Pill tone="quiet">{data.stats.bonusClaims} total</Pill>
-              </div>
-            </Link>
+      {aiCards.length ? (
+        <Panel title="AI Dashboards" eyebrow="AI tools">
+          <div className="grid gap-3 md:grid-cols-3">
+            {aiCards.map((item) => (
+              <OverviewCard
+                key={item.href}
+                href={item.href}
+                icon={item.icon}
+                label={item.label}
+                description={item.description}
+              />
+            ))}
           </div>
         </Panel>
       ) : null}
@@ -1054,15 +1333,15 @@ function Overview({ data, can }: { data: AdminDashboardData; can: (permission: A
         <Panel title="High Priority Clients" eyebrow="CRM">
           <div className="grid gap-3 min-[540px]:grid-cols-2 2xl:grid-cols-3">
             {data.clients.slice(0, 6).map((client) => (
-              <article key={client.id} className="rounded-lg border border-border bg-background p-4">
+              <article key={client.id} className="min-w-0 rounded-2xl border border-border/70 bg-background/70 p-4 transition hover:border-accent/35">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="break-words font-semibold text-primary">{client.name}</h3>
-                    <p className="break-words text-sm text-muted">{client.industry || "Industry not set"}</p>
+                    <p className="mt-0.5 break-words text-sm text-muted">{client.industry || "Industry not set"}</p>
                   </div>
                   <Pill tone={statusTone(client.priority)}>{labelMap[client.priority]}</Pill>
                 </div>
-                <p className="mt-3 text-xs text-muted">Owner: {client.owner?.name || client.owner?.email || "Unassigned"}</p>
+                <p className="mt-3 break-words text-xs text-muted">Owner: {client.owner?.name || client.owner?.email || "Unassigned"}</p>
               </article>
             ))}
             {!data.clients.length ? <EmptyState title="Create your first client record." /> : null}
@@ -1070,6 +1349,37 @@ function Overview({ data, can }: { data: AdminDashboardData; can: (permission: A
         </Panel>
       ) : null}
     </div>
+  );
+}
+
+function OverviewCard({
+  href,
+  icon: Icon,
+  label,
+  description,
+  children,
+}: {
+  href: string;
+  icon: typeof Users;
+  label: string;
+  description: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className="group flex min-w-0 flex-col rounded-2xl border border-border/70 bg-background/70 p-4 transition duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-surface"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-accent/20 bg-gradient-to-br from-accent/15 to-accent-2/10 text-accent">
+          <Icon className="size-5" />
+        </span>
+        <ExternalLink className="mt-0.5 size-4 shrink-0 text-muted/70 transition group-hover:text-accent" />
+      </div>
+      <h3 className="mt-4 break-words text-base font-semibold text-primary">{label}</h3>
+      <p className="mt-1.5 break-words text-sm leading-6 text-muted">{description}</p>
+      {children}
+    </Link>
   );
 }
 
@@ -5188,56 +5498,67 @@ function Access({ data, locale, roles, currentUser, canManageRoles }: { data: Ad
   function canEditRole(role: AdminDashboardData["roles"][number]) {
     return currentUser.roleLevel >= 100 || role.level < currentUser.roleLevel;
   }
+  const maxAssignableLevel = currentUser.roleLevel >= 100 ? 100 : Math.max(1, currentUser.roleLevel - 1);
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[25rem_1fr]">
-      <div className="grid gap-5">
+    <div className="admin-fade-in grid min-w-0 gap-5 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+      <div className="grid min-w-0 content-start gap-5">
         <Panel title="Create Admin" eyebrow="Access">
-          <form action={createAdminAction} className="grid gap-3">
+          <form action={createAdminAction} className="grid gap-3.5">
             <input type="hidden" name="locale" value={locale} />
-            <Field label="Name"><Input name="name" required /></Field>
-            <Field label="Email"><Input name="email" type="email" required /></Field>
-            <Field label="Temporary password"><PasswordInput name="password" autoComplete="new-password" minLength={10} required inputClassName="min-w-0 w-full rounded-lg text-sm" /></Field>
+            <Field label="Name"><Input name="name" required autoComplete="off" /></Field>
+            <Field label="Email"><Input name="email" type="email" required autoComplete="off" /></Field>
+            <Field label="Temporary password">
+              <PasswordInput
+                name="password"
+                autoComplete="new-password"
+                minLength={10}
+                required
+                inputClassName="min-w-0 w-full rounded-xl text-sm"
+              />
+            </Field>
             <Field label="Role">
               <Select name="roleId" required>
                 <option value="">Select role</option>
-                {roles.map((role) => <option key={role.id} value={role.id}>{role.label} - level {role.level}</option>)}
+                {roles.map((role) => (
+                  <option key={role.id} value={role.id}>
+                    {role.label} - level {role.level}
+                  </option>
+                ))}
               </Select>
             </Field>
-            <SubmitButton>Create admin</SubmitButton>
+            <SubmitButton pendingLabel="Creating admin…">Create admin</SubmitButton>
           </form>
         </Panel>
 
         {canManageRoles ? (
           <Panel title="Create Role" eyebrow="Hierarchy">
-            <form action={createRoleAction} className="grid gap-3">
+            <form action={createRoleAction} className="grid gap-3.5">
               <input type="hidden" name="locale" value={locale} />
-              <Field label="System name"><Input name="name" required placeholder="finance_manager" /></Field>
-              <Field label="Label"><Input name="label" required placeholder="Finance Manager" /></Field>
-              <Field label="Level"><Input name="level" type="number" min={1} max={currentUser.roleLevel >= 100 ? 100 : currentUser.roleLevel - 1} defaultValue={Math.max(1, Math.min(40, currentUser.roleLevel - 1))} required /></Field>
-              <Field label="Description"><Textarea name="description" /></Field>
-              <div className="grid gap-2 rounded-lg border border-border bg-background p-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Permissions</p>
-                {ADMIN_PERMISSIONS.map((permission) => (
-                  <label key={permission} className="flex items-center gap-2 text-sm text-primary">
-                    <input className="size-4 accent-cyan-400" type="checkbox" name="permissions" value={permission} />
-                    {permissionLabels[permission]}
-                  </label>
-                ))}
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <Field label="System name"><Input name="name" required placeholder="finance_manager" /></Field>
+                <Field label="Label"><Input name="label" required placeholder="Finance Manager" /></Field>
               </div>
-              <SubmitButton>Create role</SubmitButton>
+              <Field label="Level">
+                <Input name="level" type="number" min={1} max={maxAssignableLevel} defaultValue={Math.max(1, Math.min(40, currentUser.roleLevel - 1))} required />
+              </Field>
+              <Field label="Description"><Textarea name="description" /></Field>
+              <PermissionChecklist />
+              <SubmitButton pendingLabel="Creating role…">Create role</SubmitButton>
             </form>
           </Panel>
         ) : null}
       </div>
 
-      <div className="grid gap-5">
+      <div className="grid min-w-0 content-start gap-5">
         <Panel title="Admins" eyebrow="Users">
           <div className="grid gap-3 lg:grid-cols-2">
             {data.admins.map((admin) => (
-              <article key={admin.id} className="rounded-lg border border-border bg-background p-4">
+              <article key={admin.id} className="min-w-0 rounded-2xl border border-border/70 bg-background/70 p-4">
                 <div className="flex items-start gap-3">
-                  <div className="grid size-10 place-items-center rounded-lg bg-accent/10 text-accent"><LockKeyhole className="size-5" /></div>
+                  <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-accent/20 bg-accent/10 text-accent">
+                    <LockKeyhole className="size-5" />
+                  </div>
                   <div className="min-w-0 flex-1">
                     <h3 className="break-words font-semibold text-primary">{admin.name || admin.email}</h3>
                     <p className="break-all text-sm text-muted">{admin.email}</p>
@@ -5250,37 +5571,45 @@ function Access({ data, locale, roles, currentUser, canManageRoles }: { data: Ad
                 </div>
 
                 {canEditAdmin(admin) ? (
-                  <details className="mt-3 rounded-lg border border-border bg-surface p-3">
-                    <summary className="cursor-pointer text-sm font-semibold text-primary">Edit admin</summary>
-                    <form action={updateAdminAction} className="mt-4 grid gap-3">
+                  <details className="group mt-3 rounded-xl border border-border/70 bg-surface/70">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
+                      Edit admin
+                      <ChevronDown className="size-4 text-muted transition-transform group-open:rotate-180" />
+                    </summary>
+                    <form action={updateAdminAction} className="grid gap-3 border-t border-border/70 p-3">
                       <input type="hidden" name="locale" value={locale} />
                       <input type="hidden" name="id" value={admin.id} />
                       <Field label="Name"><Input name="name" required defaultValue={admin.name || ""} /></Field>
                       <Field label="Email"><Input name="email" type="email" required defaultValue={admin.email} /></Field>
-                      <Field label="Status">
-                        <Select name="status" defaultValue={admin.status}>
-                          {adminStatuses.map((s) => <option key={s} value={s}>{labelMap[s]}</option>)}
-                        </Select>
-                      </Field>
-                      <Field label="Role">
-                        <Select name="roleId" required defaultValue={admin.roleId || ""}>
-                          <option value="">Select role</option>
-                          {roles.map((r) => <option key={r.id} value={r.id}>{r.label} - level {r.level}</option>)}
-                        </Select>
-                      </Field>
-                      <SubmitButton>Save changes</SubmitButton>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="Status">
+                          <Select name="status" defaultValue={admin.status}>
+                            {adminStatuses.map((s) => <option key={s} value={s}>{labelMap[s]}</option>)}
+                          </Select>
+                        </Field>
+                        <Field label="Role">
+                          <Select name="roleId" required defaultValue={admin.roleId || ""}>
+                            <option value="">Select role</option>
+                            {roles.map((r) => <option key={r.id} value={r.id}>{r.label} - level {r.level}</option>)}
+                          </Select>
+                        </Field>
+                      </div>
+                      <SubmitButton pendingLabel="Updating admin…">Save changes</SubmitButton>
                     </form>
                   </details>
                 ) : null}
 
                 {canEditAdmin(admin) && admin.id !== currentUser.id ? (
-                  <details className="mt-2 rounded-lg border border-red-500/20 bg-red-500/5 p-3">
-                    <summary className="cursor-pointer text-sm font-semibold text-red-400">Delete admin</summary>
-                    <form action={deleteAdminAction} className="mt-4 grid gap-3">
+                  <details className="group mt-2 rounded-xl border border-red-500/20 bg-red-500/5">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold text-red-400 [&::-webkit-details-marker]:hidden">
+                      Delete admin
+                      <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+                    </summary>
+                    <form action={deleteAdminAction} className="grid gap-3 border-t border-red-500/15 p-3">
                       <input type="hidden" name="locale" value={locale} />
                       <input type="hidden" name="id" value={admin.id} />
-                      <p className="text-sm text-muted">This will permanently remove <strong className="text-primary">{admin.name || admin.email}</strong> and cannot be undone.</p>
-                      <button type="submit" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-400">
+                      <p className="text-sm leading-6 break-words text-muted">This will permanently remove <strong className="text-primary">{admin.name || admin.email}</strong> and cannot be undone.</p>
+                      <button type="submit" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm font-semibold text-red-400 transition hover:bg-red-500/20">
                         Delete {admin.name || admin.email}
                       </button>
                     </form>
@@ -5288,67 +5617,65 @@ function Access({ data, locale, roles, currentUser, canManageRoles }: { data: Ad
                 ) : null}
               </article>
             ))}
+            {!data.admins.length ? <EmptyState title="No admin accounts yet." /> : null}
           </div>
         </Panel>
 
-        {canManageRoles ? (
-          <Panel title="Roles" eyebrow="Permissions">
-            <div className="grid gap-3 lg:grid-cols-2">
-              {data.roles.map((role) => (
-                <article key={role.id} className="rounded-lg border border-border bg-background p-4">
+        <Panel title="Roles" eyebrow="Permissions">
+          <div className="grid gap-3 lg:grid-cols-2">
+            {data.roles.map((role) => {
+              const editable = canManageRoles && canEditRole(role);
+              return (
+                <article key={role.id} className="min-w-0 rounded-2xl border border-border/70 bg-background/70 p-4">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold text-primary">{role.label}</h3>
-                      <p className="text-sm text-muted">{role.description || "No description"}</p>
+                    <div className="min-w-0">
+                      <h3 className="break-words font-semibold text-primary">{role.label}</h3>
+                      <p className="mt-0.5 break-words text-sm leading-5 text-muted">{role.description || "No description"}</p>
                     </div>
                     <Pill tone={role.level >= 90 ? "warn" : "quiet"}>L{role.level}</Pill>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Pill tone="default">{role.users} users</Pill>
-                    {role.permissions.slice(0, 5).map((permission) => <Pill key={permission} tone="quiet">{permissionLabels[permission as AdminPermission] || permission}</Pill>)}
+                    <Pill tone="quiet">{role.permissions.length} permissions</Pill>
+                    {role.permissions.slice(0, 2).map((permission) => (
+                      <Pill key={permission} tone="quiet">{ADMIN_PERMISSION_LABELS[permission as AdminPermission] || permission}</Pill>
+                    ))}
+                    {role.permissions.length > 2 ? <Pill tone="quiet">+{role.permissions.length - 2} more</Pill> : null}
                   </div>
 
-                  {canEditRole(role) ? (
-                    <details className="mt-3 rounded-lg border border-border bg-surface p-3">
-                      <summary className="cursor-pointer text-sm font-semibold text-primary">Edit role</summary>
-                      <form action={updateRoleAction} className="mt-4 grid gap-3">
+                  {editable ? (
+                    <details className="group mt-3 rounded-xl border border-border/70 bg-surface/70">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
+                        Edit role
+                        <ChevronDown className="size-4 text-muted transition-transform group-open:rotate-180" />
+                      </summary>
+                      <form action={updateRoleAction} className="grid gap-3 border-t border-border/70 p-3">
                         <input type="hidden" name="locale" value={locale} />
                         <input type="hidden" name="id" value={role.id} />
                         <Field label="Label"><Input name="label" required defaultValue={role.label} /></Field>
-                        <Field label="Level"><Input name="level" type="number" min={1} max={currentUser.roleLevel >= 100 ? 100 : currentUser.roleLevel - 1} defaultValue={role.level} required /></Field>
+                        <Field label="Level"><Input name="level" type="number" min={1} max={maxAssignableLevel} defaultValue={Math.min(role.level, maxAssignableLevel)} required /></Field>
                         <Field label="Description"><Textarea name="description" defaultValue={role.description || ""} /></Field>
-                        <div className="grid gap-2 rounded-lg border border-border bg-background p-3">
-                          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Permissions</p>
-                          {ADMIN_PERMISSIONS.map((permission) => (
-                            <label key={permission} className="flex items-center gap-2 text-sm text-primary">
-                              <input
-                                className="size-4 accent-cyan-400"
-                                type="checkbox"
-                                name="permissions"
-                                value={permission}
-                                defaultChecked={role.permissions.includes(permission)}
-                              />
-                              {permissionLabels[permission]}
-                            </label>
-                          ))}
-                        </div>
-                        <SubmitButton>Save changes</SubmitButton>
+                        <PermissionChecklist initialSelected={role.permissions} />
+                        <SubmitButton pendingLabel="Updating role…">Save changes</SubmitButton>
                       </form>
                     </details>
                   ) : null}
 
-                  {canEditRole(role) ? (
-                    <details className="mt-2 rounded-lg border border-red-500/20 bg-red-500/5 p-3">
-                      <summary className="cursor-pointer text-sm font-semibold text-red-400">Delete role</summary>
-                      <form action={deleteRoleAction} className="mt-4 grid gap-3">
+                  {editable ? (
+                    <details className="group mt-2 rounded-xl border border-red-500/20 bg-red-500/5">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold text-red-400 [&::-webkit-details-marker]:hidden">
+                        Delete role
+                        <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+                      </summary>
+                      <form action={deleteRoleAction} className="mt-0 grid gap-3 border-t border-red-500/15 p-3">
                         <input type="hidden" name="locale" value={locale} />
                         <input type="hidden" name="id" value={role.id} />
                         {role.users > 0 ? (
-                          <p className="text-sm text-muted">Cannot delete: <strong className="text-primary">{role.users}</strong> user(s) are assigned. Reassign them first.</p>
+                          <p className="text-sm leading-6 text-muted">Cannot delete: <strong className="text-primary">{role.users}</strong> user(s) are assigned. Reassign them first.</p>
                         ) : (
                           <>
-                            <p className="text-sm text-muted">This will permanently delete the <strong className="text-primary">{role.label}</strong> role and cannot be undone.</p>
-                            <button type="submit" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-400">
+                            <p className="text-sm leading-6 text-muted">This will permanently delete the <strong className="text-primary">{role.label}</strong> role and cannot be undone.</p>
+                            <button type="submit" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm font-semibold text-red-400 transition hover:bg-red-500/20">
                               Delete {role.label}
                             </button>
                           </>
@@ -5357,30 +5684,11 @@ function Access({ data, locale, roles, currentUser, canManageRoles }: { data: Ad
                     </details>
                   ) : null}
                 </article>
-              ))}
-            </div>
-          </Panel>
-        ) : (
-          <Panel title="Roles" eyebrow="Permissions">
-            <div className="grid gap-3 lg:grid-cols-2">
-              {data.roles.map((role) => (
-                <article key={role.id} className="rounded-lg border border-border bg-background p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold text-primary">{role.label}</h3>
-                      <p className="text-sm text-muted">{role.description || "No description"}</p>
-                    </div>
-                    <Pill tone={role.level >= 90 ? "warn" : "quiet"}>L{role.level}</Pill>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Pill tone="default">{role.users} users</Pill>
-                    {role.permissions.slice(0, 5).map((permission) => <Pill key={permission} tone="quiet">{permissionLabels[permission as AdminPermission] || permission}</Pill>)}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </Panel>
-        )}
+              );
+            })}
+            {!data.roles.length ? <EmptyState title="No roles configured yet." /> : null}
+          </div>
+        </Panel>
       </div>
     </div>
   );

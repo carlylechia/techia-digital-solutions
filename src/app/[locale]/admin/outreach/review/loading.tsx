@@ -1,5 +1,11 @@
-import { ProfessionalLoader } from "@/components/ui/professional-loader";
+import { AdminLoadingScreen } from "@/components/admin/admin-loading";
 
 export default function Loading() {
-  return <ProfessionalLoader label="Loading the review queue…" size="lg" variant="fullScreen" />;
+  return (
+    <AdminLoadingScreen
+      label="Loading the review queue…"
+      description="Collecting messages that need approval before sending."
+      variant="table"
+    />
+  );
 }

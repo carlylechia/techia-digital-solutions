@@ -33,18 +33,14 @@ const DEFAULT_NAV_ITEMS = [
 export async function ensureDefaultAdminRoles(prisma: PrismaClient) {
   if (bootstrapped) return;
   for (const role of DEFAULT_ADMIN_ROLES) {
-    const existing = await prisma.adminRole.findUnique({ where: { name: role.name } });
+    const existing = await prisma.adminRole.findUnique({ where: { name: role.name }, select: { id: true } });
     if (!existing) {
       await prisma.adminRole.create({ data: role });
-      continue;
     }
-    // Preserve intentional custom permissions while adding newly introduced
-    // system capabilities. Never remove permissions or overwrite role policy
-    // during a routine login.
-    const mergedPermissions = [...new Set([...existing.permissions, ...role.permissions])];
-    if (mergedPermissions.length !== existing.permissions.length) {
-      await prisma.adminRole.update({ where: { id: existing.id }, data: { permissions: mergedPermissions } });
-    }
+    // Existing roles are intentionally left untouched. Permissions added in a
+    // release are backfilled by a data migration, so an administrator can edit
+    // or revoke any permission (including AI dashboards) and the change sticks
+    // across logins and server restarts.
   }
 
   const navCount = await prisma.navMenuItem.count().catch(() => -1);

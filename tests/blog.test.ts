@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectImageMime, isAllowedBlogImageMime } from "@/lib/blog/media-validation";
-import { hasPermission, BLOG_EDITOR_PERMISSIONS, BLOG_WRITER_PERMISSIONS, DEFAULT_ADMIN_ROLES } from "@/lib/admin/permissions";
+import { AI_SECTION_PERMISSIONS, hasPermission, BLOG_EDITOR_PERMISSIONS, BLOG_WRITER_PERMISSIONS, DEFAULT_ADMIN_ROLES } from "@/lib/admin/permissions";
 import { normalizeArticleHtml, normalizeArticleHeadingHierarchy, sanitizeArticleHtml, htmlToPlainText, countArticleInternalLinks, calculateReadingTime } from "@/lib/blog/sanitize";
 import { markdownToHtml, normalizeRichTextSource } from "@/lib/blog/rich-text";
 import { getBlogPostPath, getBlogCategoryPath, getBlogAuthorPath, normalizeCtaHref, slugify } from "@/lib/blog/slug";
@@ -61,7 +61,7 @@ const post = {
 
   it("keeps the writer role separate from operational permissions", () => {
     const writer = DEFAULT_ADMIN_ROLES.find((role) => role.name === "writer");
-    expect(writer?.permissions).toEqual(BLOG_WRITER_PERMISSIONS);
+    expect(writer?.permissions).toEqual([...BLOG_WRITER_PERMISSIONS, ...AI_SECTION_PERMISSIONS]);
     expect(hasPermission(writer?.permissions || [], "clients.manage")).toBe(false);
     expect(hasPermission(writer?.permissions || [], "blog.posts.publish")).toBe(false);
     expect(hasPermission(writer?.permissions || [], "blog.posts.edit.own")).toBe(true);
@@ -69,7 +69,7 @@ const post = {
 
   it("defines a blog-only editor role with all-post editorial access", () => {
     const editor = DEFAULT_ADMIN_ROLES.find((role) => role.name === "editor");
-    expect(editor?.permissions).toEqual(BLOG_EDITOR_PERMISSIONS);
+    expect(editor?.permissions).toEqual([...BLOG_EDITOR_PERMISSIONS, ...AI_SECTION_PERMISSIONS]);
     expect(editor?.label).toBe("Blog Editor");
     expect(hasPermission(editor?.permissions || [], "blog.posts.manage")).toBe(true);
     expect(hasPermission(editor?.permissions || [], "blog.posts.publish")).toBe(true);

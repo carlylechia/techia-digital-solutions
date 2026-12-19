@@ -535,6 +535,12 @@ model AdminUser {
   email                    String                     @unique
   name                     String?
   passwordHash             String?
+  passwordChangedAt        DateTime?
+  avatarUrl                String?
+  avatarPublicId           String?
+  phone                    String?
+  jobTitle                 String?
+  bio                      String?
   role                     String                     @default("admin")
   roleId                   String?
   roleRef                  AdminRole?                 @relation("RoleUsers", fields: [roleId], references: [id], onDelete: SetNull)

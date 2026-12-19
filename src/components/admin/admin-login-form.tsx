@@ -1,6 +1,6 @@
 "use client";
 
-import { LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import { LockKeyhole, Loader2, Mail, ShieldCheck } from "lucide-react";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -110,14 +110,15 @@ export function AdminLoginForm({ locale }: { locale: Locale }) {
         toggleLabels={{ show: formCopy.showPassword, hide: formCopy.hidePassword }}
       />
       <button
-        className="btn-primary justify-center"
+        className="btn-primary justify-center gap-2"
         type="submit"
         disabled={status === "loading"}
       >
+        {status === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
         {status === "loading" ? formCopy.loading : formCopy.button}
       </button>
       {status === "error" ? (
-        <p className="rounded-2xl bg-red-500/10 p-3 text-sm text-red-400">
+        <p role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-400">
           {formCopy.error}
         </p>
       ) : null}

@@ -27,6 +27,11 @@ type PasswordInputProps = {
   /** Translated toggle labels, so the control reads correctly in both languages. */
   toggleLabels?: { show: string; hide: string };
   className?: string;
+  /** Optional controlled value; when omitted the input remains uncontrolled. */
+  value?: string;
+  /** Optional change handler paired with `value`. */
+  onValueChange?: (value: string) => void;
+  id?: string;
 };
 
 /**
@@ -52,6 +57,9 @@ export function PasswordInput({
   labelClassName,
   toggleLabels,
   className,
+  value,
+  onValueChange,
+  id,
 }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,7 +84,10 @@ export function PasswordInput({
         autoComplete={autoComplete}
         minLength={minLength}
         maxLength={maxLength}
-        defaultValue={defaultValue}
+        defaultValue={value === undefined ? defaultValue : undefined}
+        value={value}
+        onChange={onValueChange ? (event) => onValueChange(event.target.value) : undefined}
+        id={id}
         placeholder={placeholder}
         disabled={disabled}
         aria-labelledby={label ? labelId : undefined}

@@ -8,14 +8,22 @@ export type AdminSessionUser = {
   id: string;
   email: string;
   name?: string | null;
+  avatarUrl?: string | null;
+  jobTitle?: string | null;
+  phone?: string | null;
+  bio?: string | null;
   role: string;
+  roleLabel?: string | null;
   roleLevel: number;
   permissions: string[];
+  lastLoginAt?: Date | null;
+  createdAt?: Date | null;
+  passwordChangedAt?: Date | null;
 };
 
 export async function getAdminSessionUser(): Promise<AdminSessionUser | null> {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.email || !session.user.id) return null;
+  if (!session?.user?.id) return null;
   const prisma = getPrisma();
   if (!prisma) return null;
 
@@ -28,9 +36,17 @@ export async function getAdminSessionUser(): Promise<AdminSessionUser | null> {
     id: user.id,
     email: user.email,
     name: user.name,
+    avatarUrl: user.avatarUrl,
+    jobTitle: user.jobTitle,
+    phone: user.phone,
+    bio: user.bio,
     role: user.roleRef.name,
+    roleLabel: user.roleRef.label,
     roleLevel: user.roleRef.level,
     permissions: normalizePermissions(user.roleRef.permissions),
+    lastLoginAt: user.lastLoginAt,
+    createdAt: user.createdAt,
+    passwordChangedAt: user.passwordChangedAt,
   };
 }
 

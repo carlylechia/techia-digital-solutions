@@ -24,7 +24,7 @@ export function OutreachNavLinks({ reviewCount }: { reviewCount: number }) {
   const pathname = usePathname() || "";
 
   return (
-    <nav aria-label="Outreach sections" className="flex flex-wrap gap-2">
+    <nav aria-label="Outreach sections" className="admin-scroll -mx-1 flex max-w-full items-center gap-1.5 overflow-x-auto px-1 pb-1">
       {LINKS.map((link) => {
         const active = link.href === "/admin/outreach" ? pathname === link.href : pathname.startsWith(link.href);
         return (
@@ -33,7 +33,7 @@ export function OutreachNavLinks({ reviewCount }: { reviewCount: number }) {
             href={link.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition",
+              "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition",
               active
                 ? "border-accent bg-accent text-[#001018]"
                 : "border-border text-muted hover:border-accent hover:text-accent"

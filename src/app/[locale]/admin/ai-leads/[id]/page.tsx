@@ -6,7 +6,9 @@ import {
   AILeadEmailForm,
   AILeadStatusForm,
 } from "@/components/admin/ai-lead-detail-forms";
+import { UserPlus } from "lucide-react";
 import { AdminLoginForm } from "@/components/admin/admin-login-form";
+import { AdminSubpageHeader } from "@/components/admin/admin-subpage-header";
 import { Logo } from "@/components/brand/Logo";
 import { isLocale, type Locale } from "@/content/site";
 import { authOptions } from "@/lib/auth";
@@ -49,7 +51,7 @@ function InfoRow({ label, value }: { label: string; value?: string | null }) {
       <span className="w-36 shrink-0 text-xs font-semibold uppercase tracking-wider text-muted">
         {label}
       </span>
-      <span className="text-sm text-primary">{value}</span>
+      <span className="min-w-0 break-words text-sm text-primary">{value}</span>
     </div>
   );
 }
@@ -80,7 +82,7 @@ export default async function AILeadDetailPage({
   }
 
   try {
-    await requireAdmin("requests.manage");
+    await requireAdmin("ai.leads.view");
   } catch {
     redirect("/admin");
   }
@@ -108,25 +110,22 @@ export default async function AILeadDetailPage({
           .catch(() => null)
       : null;
 
-  const baseLeadsHref = "/admin/ai-leads";
-
   return (
-    <main className="min-h-dvh bg-background px-3 py-8 text-primary sm:px-4 sm:py-12">
-      <div className="mx-auto max-w-5xl space-y-8">
-
-        {/* Header */}
-        <div>
-          <a
-            href={baseLeadsHref}
-            className="text-xs text-muted hover:text-primary transition-colors"
-          >
-            ← AI Leads
-          </a>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold">{lead.name || "Unnamed Lead"}</h1>
+    <main className="min-h-dvh bg-background px-3 pb-28 pt-5 text-primary sm:px-4 sm:pb-12 sm:pt-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        <AdminSubpageHeader
+          locale={locale}
+          eyebrow="AI tools"
+          title={lead.name || "Unnamed Lead"}
+          description={`Captured ${lead.createdAt.toLocaleString()} · Updated ${lead.updatedAt.toLocaleString()}`}
+          icon={UserPlus}
+          backHref={`/${locale}/admin/ai-leads`}
+          backLabel="AI Leads"
+        >
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className={[
-                "inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase",
+                "inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase",
                 SCORE_COLORS[lead.leadScore] ?? "bg-muted/10 text-muted border-muted/20",
               ].join(" ")}
             >
@@ -134,19 +133,16 @@ export default async function AILeadDetailPage({
             </span>
             <span
               className={[
-                "inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium",
+                "inline-flex rounded-full border px-2.5 py-1 text-[11px] font-medium",
                 STATUS_COLORS[lead.status] ?? "bg-muted/10 text-muted border-muted/20",
               ].join(" ")}
             >
               {lead.status}
             </span>
           </div>
-          <p className="mt-1 text-xs text-muted">
-            Created {lead.createdAt.toLocaleString()} · Updated {lead.updatedAt.toLocaleString()}
-          </p>
-        </div>
+        </AdminSubpageHeader>
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="admin-fade-in grid min-w-0 gap-6 lg:grid-cols-3">
           {/* Left column: lead info + actions */}
           <div className="space-y-6 lg:col-span-2">
 

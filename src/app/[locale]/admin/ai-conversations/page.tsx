@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { MessageCircle } from "lucide-react";
 import { getServerSession } from "next-auth";
 import { notFound, redirect } from "next/navigation";
 import { AdminLoginForm } from "@/components/admin/admin-login-form";
+import { AdminSubpageHeader } from "@/components/admin/admin-subpage-header";
 import { Logo } from "@/components/brand/Logo";
 import { isLocale, type Locale } from "@/content/site";
 import { authOptions } from "@/lib/auth";
@@ -65,7 +66,7 @@ export default async function AIConversationsPage({
   }
 
   try {
-    await requireAdmin("requests.manage");
+    await requireAdmin("ai.conversations.view");
   } catch {
     redirect("/admin");
   }
@@ -149,56 +150,51 @@ export default async function AIConversationsPage({
   const baseHref = "/admin/ai-conversations";
 
   return (
-    <main className="min-h-dvh bg-background px-3 py-8 text-primary sm:px-4 sm:py-12">
+    <main className="min-h-dvh bg-background px-3 pb-28 pt-5 text-primary sm:px-4 sm:pb-12 sm:pt-8">
       <div className="mx-auto max-w-7xl">
-        {/* Header */}
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <Link
-              href="/admin"
-              className="text-xs text-muted hover:text-primary transition-colors"
-            >
-              ← Admin
-            </Link>
-            <h1 className="mt-1 text-2xl font-bold">AI Conversations</h1>
-            <p className="text-sm text-muted">{total} total</p>
-          </div>
+        <AdminSubpageHeader
+          locale={locale}
+          eyebrow="AI tools"
+          title="AI Conversations"
+          description={`Inspect visitor chat sessions, message volume, status and token usage across ${total} conversation${total === 1 ? "" : "s"}.`}
+          icon={MessageCircle}
+        >
           <div className="flex flex-wrap gap-2">
             {["", "ACTIVE", "CLOSED", "ABANDONED"].map((s) => (
               <a
                 key={s || "all"}
                 href={`${baseHref}?status=${s}&page=1`}
                 className={[
-                  "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
                   statusFilter === s
-                    ? "bg-accent text-white border-accent"
-                    : "border-border text-muted hover:border-accent hover:text-accent",
+                    ? "border-accent bg-accent text-[#001018]"
+                    : "border-border bg-background/60 text-muted hover:border-accent/50 hover:text-accent",
                 ].join(" ")}
               >
                 {s || "All"}
               </a>
             ))}
           </div>
-        </div>
+        </AdminSubpageHeader>
 
         {/* Table */}
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-          <table className="w-full text-sm">
+        <div className="admin-fade-in admin-scroll overflow-x-auto rounded-2xl border border-border/80 bg-surface/85 shadow-[0_20px_55px_-34px_rgba(8,20,36,0.5)] backdrop-blur-xl">
+          <table className="w-full min-w-[760px] text-sm">
             <thead>
-              <tr className="border-b border-border text-left">
-                <th className="px-4 py-3 font-medium text-muted">Session</th>
-                <th className="px-4 py-3 font-medium text-muted">Visitor</th>
-                <th className="px-4 py-3 font-medium text-muted">Email</th>
-                <th className="px-4 py-3 font-medium text-muted">Status</th>
-                <th className="px-4 py-3 font-medium text-muted">Messages</th>
-                <th className="px-4 py-3 font-medium text-muted">Tokens</th>
-                <th className="px-4 py-3 font-medium text-muted">Created</th>
+              <tr className="border-b border-border/70 bg-background/50 text-left">
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Session</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Visitor</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Email</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Status</th>
+                <th className="px-4 py-3 text-center text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Messages</th>
+                <th className="px-4 py-3 text-center text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Tokens</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Created</th>
               </tr>
             </thead>
             <tbody>
               {conversations.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-muted">
+                  <td colSpan={7} className="px-4 py-10 text-center text-muted">
                     No conversations found.
                   </td>
                 </tr>
@@ -206,7 +202,7 @@ export default async function AIConversationsPage({
               {conversations.map((conv) => (
                 <tr
                   key={conv.id}
-                  className="border-b border-border/50 last:border-0 hover:bg-surface/50"
+                  className="border-b border-border/50 transition-colors last:border-0 hover:bg-background/60"
                 >
                   <td className="px-4 py-3 font-mono text-xs text-muted">
                     {conv.sessionId.slice(0, 12)}…
@@ -216,7 +212,7 @@ export default async function AIConversationsPage({
                     {conv.visitorEmail ? (
                       <a
                         href={`mailto:${conv.visitorEmail}`}
-                        className="hover:text-accent transition-colors"
+                        className="transition-colors hover:text-accent"
                       >
                         {conv.visitorEmail}
                       </a>
@@ -234,8 +230,8 @@ export default async function AIConversationsPage({
                       {conv.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-center text-muted">{conv.messageCount}</td>
-                  <td className="px-4 py-3 text-center text-muted">
+                  <td className="px-4 py-3 text-center tabular-nums text-muted">{conv.messageCount}</td>
+                  <td className="px-4 py-3 text-center tabular-nums text-muted">
                     {conv.totalTokens.toLocaleString()}
                   </td>
                   <td className="px-4 py-3 text-xs text-muted">
@@ -249,7 +245,7 @@ export default async function AIConversationsPage({
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="mt-4 flex items-center justify-between">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted">
               Page {page} of {totalPages}
             </p>
@@ -257,7 +253,7 @@ export default async function AIConversationsPage({
               {page > 1 && (
                 <a
                   href={`${baseHref}?status=${statusFilter}&page=${page - 1}`}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm text-primary hover:border-accent transition-colors"
+                  className="rounded-xl border border-border bg-background/70 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:border-accent"
                 >
                   ← Previous
                 </a>
@@ -265,7 +261,7 @@ export default async function AIConversationsPage({
               {page < totalPages && (
                 <a
                   href={`${baseHref}?status=${statusFilter}&page=${page + 1}`}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm text-primary hover:border-accent transition-colors"
+                  className="rounded-xl border border-border bg-background/70 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:border-accent"
                 >
                   Next →
                 </a>

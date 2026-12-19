@@ -12,16 +12,16 @@ import {
   Package,
   Plus,
   Receipt,
+  UserRound,
   Video,
   Wallet,
 } from "lucide-react";
-import { getServerSession } from "next-auth";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { isLocale } from "@/content/site";
-import { authOptions } from "@/lib/auth";
 import { getPrisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/admin/permissions";
+import { getAdminSessionUser } from "@/lib/admin/session";
 import { createMetadata } from "@/lib/seo";
 import {
   loadAdminAcademyCatalog,
@@ -286,11 +286,8 @@ async function createPack(
 }
 
 async function requireCatalogManager() {
-  const { getServerSession } = await import("next-auth");
-  const { authOptions } = await import("@/lib/auth");
-  const { hasPermission } = await import("@/lib/admin/permissions");
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.email || !hasPermission(session.user.permissions, "academy.catalog.manage")) {
+  const actor = await getAdminSessionUser();
+  if (!actor || !hasPermission(actor.permissions, "academy.catalog.manage")) {
     throw new Error("Unauthorized");
   }
 }
@@ -1273,13 +1270,14 @@ export default async function AdminAcademyPage({
   const { locale: rawLocale } = await params;
   if (!isLocale(rawLocale)) notFound();
 
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.email) redirect("/admin");
-  if (
-    !hasPermission(session.user.permissions, "academy.catalog.manage") &&
-    !hasPermission(session.user.permissions, "academy.orders.view")
-  ) {
-    redirect("/admin");
+  const actor = await getAdminSessionUser();
+  if (!actor) redirect(`/${rawLocale}/admin`);
+  const canManage = hasPermission(actor.permissions, "academy.catalog.manage");
+  const canViewOrders =
+    hasPermission(actor.permissions, "academy.orders.view") ||
+    hasPermission(actor.permissions, "academy.orders.manage");
+  if (!canManage && !canViewOrders) {
+    redirect(`/${rawLocale}/admin`);
   }
 
   const prisma = getPrisma();
@@ -1297,7 +1295,6 @@ export default async function AdminAcademyPage({
   }
 
   const { courses, packs, categories, orders } = await loadAdminAcademyCatalog(prisma);
-  const canManage = hasPermission(session.user.permissions, "academy.catalog.manage");
   let paymentSettings = { chariowEnabled: true, monerooEnabled: true };
   try {
     const row = await prisma.academyPaymentSettings.findUnique({
@@ -1375,44 +1372,52 @@ export default async function AdminAcademyPage({
   }));
 
   return (
-    <main className="page-frame relative min-h-dvh overflow-hidden px-3 py-6 text-primary sm:px-4 sm:py-10">
-      <div className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute left-[8%] top-10 h-56 w-56 rounded-full bg-cyan-400/12 blur-3xl" />
-        <div className="absolute right-[7%] top-24 h-72 w-72 rounded-full bg-emerald-400/10 blur-3xl" />
-        <div className="absolute bottom-0 left-1/2 h-80 w-[36rem] -translate-x-1/2 rounded-full bg-amber-300/8 blur-3xl" />
+    <main className="page-frame relative min-h-dvh overflow-x-clip px-3 pb-28 pt-5 text-primary sm:px-4 sm:pb-12 sm:pt-8">
+      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+        <div className="absolute -left-24 top-0 size-72 rounded-full bg-accent-2/12 blur-3xl" />
+        <div className="absolute right-0 top-24 size-80 rounded-full bg-accent-3/10 blur-3xl" />
+        <div className="absolute bottom-0 left-1/3 size-96 rounded-full bg-emerald-400/8 blur-3xl" />
       </div>
 
       <section className="container relative grid gap-6">
         {/* Header */}
-        <div className="gradient-border rounded-[2rem]">
-          <div className="elevated-panel p-6 sm:p-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="gradient-border rounded-[2rem] admin-fade-in">
+          <div className="elevated-panel p-5 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Link
-                href="/admin"
-                className="inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
+                href={`/${rawLocale}/admin`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/60 px-3 py-1.5 text-xs font-semibold text-muted backdrop-blur transition hover:border-accent/40 hover:text-primary"
               >
-                <ArrowLeft className="size-4" /> Back to admin workspace
+                <ArrowLeft className="size-3.5" /> Back to admin workspace
               </Link>
-              <Link
-                href={`/${rawLocale}/courses`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-accent"
-              >
-                View public courses <ArrowUpRight className="size-3.5" />
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/${rawLocale}/admin/profile`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/20"
+                >
+                  <UserRound className="size-3.5" /> My profile
+                </Link>
+                <Link
+                  href={`/${rawLocale}/courses`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-accent"
+                >
+                  View public courses <ArrowUpRight className="size-3.5" />
+                </Link>
+              </div>
             </div>
 
             <div className="mt-6 flex items-start gap-4">
-              <span className="hidden size-12 shrink-0 place-items-center rounded-2xl bg-accent/12 text-accent sm:grid">
+              <span className="hidden size-12 shrink-0 place-items-center rounded-2xl border border-accent/20 bg-accent/10 text-accent sm:grid">
                 <GraduationCap className="size-6" />
               </span>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">
                   teChia Digital Academy
                 </p>
-                <h1 className="mt-2 text-balance text-4xl font-semibold leading-tight sm:text-5xl">
+                <h1 className="mt-2 text-balance text-[clamp(2rem,4vw,3rem)] font-semibold leading-[1.05] tracking-tight">
                   Academy catalog &amp; orders
                 </h1>
-                <p className="mt-4 max-w-3xl text-base leading-8 text-muted">
+                <p className="mt-4 max-w-3xl text-sm leading-7 text-muted sm:text-base">
                   Add new courses, curate packs, set prices in XAF, USD, CAD, or EUR, upload cover
                   images, and record each course&rsquo;s structure — modules, lessons, and paths.
                   Prices are stored in integer minor units (XAF has 0 decimals). Only{" "}
@@ -1435,12 +1440,12 @@ export default async function AdminAcademyPage({
               />
             </div>
 
-            <nav aria-label="Section shortcuts" className="mt-6 flex flex-wrap gap-2">
+            <nav aria-label="Section shortcuts" className="admin-scroll -mx-1 mt-6 flex max-w-full items-center gap-1.5 overflow-x-auto px-1 pb-1">
               {canManage ? (
-                <a href="#payments" className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-accent">Payment methods</a>
+                <a href="#payments" className="shrink-0 whitespace-nowrap rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-accent">Payment methods</a>
               ) : null}
-              <a href="#catalog" className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-accent">Catalog</a>
-              <a href="#orders" className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-accent">Orders</a>
+              <a href="#catalog" className="shrink-0 whitespace-nowrap rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-accent">Catalog</a>
+              <a href="#orders" className="shrink-0 whitespace-nowrap rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-muted transition hover:border-accent/40 hover:text-accent">Orders</a>
             </nav>
           </div>
         </div>

@@ -198,7 +198,9 @@ export default async function AdminPage({
     id: currentAdmin.id,
     email: currentAdmin.email,
     name: currentAdmin.name,
+    avatarUrl: currentAdmin.avatarUrl,
     role: currentAdmin.role,
+    roleLabel: currentAdmin.roleLabel,
     roleLevel: currentAdmin.roleLevel,
     permissions: currentAdmin.permissions,
   };
