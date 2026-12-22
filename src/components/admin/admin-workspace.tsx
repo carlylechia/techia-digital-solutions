@@ -773,6 +773,14 @@ export function AdminWorkspace({ locale, data, currentUser }: AdminWorkspaceProp
         badge: data.stats.pendingBonusClaims > 0 ? <Pill tone="default">{data.stats.pendingBonusClaims}</Pill> : null,
       });
     }
+    if (can("team.view")) {
+      links.push({
+        href: `/${locale}/admin/team`,
+        label: "Team & Professionals",
+        description: "Profiles, departments, skills and publishing",
+        icon: BriefcaseBusiness,
+      });
+    }
     return links;
   }, [can, data.stats.pendingBonusClaims, locale]);
 
@@ -1217,7 +1225,8 @@ function Overview({ data, can, locale }: { data: AdminDashboardData; can: (permi
   const canViewBonusClaims = can("bonus_claims.manage");
   const canViewCrm = can("crm.manage");
   const canViewOutreach = can("outreach.view");
-  const hasGrowthSection = canViewAcademy || canViewBonusClaims || canViewCrm || canViewOutreach;
+  const canViewTeam = can("team.view");
+  const hasGrowthSection = canViewAcademy || canViewBonusClaims || canViewCrm || canViewOutreach || canViewTeam;
   const showPipeline = can("requests.manage");
   const showAudit = can("audit.view");
 
@@ -1308,6 +1317,14 @@ function Overview({ data, can, locale }: { data: AdminDashboardData; can: (permi
                   <Pill tone="quiet">{data.stats.bonusClaims} total</Pill>
                 </div>
               </OverviewCard>
+            ) : null}
+            {canViewTeam ? (
+              <OverviewCard
+                href={`/${locale}/admin/team`}
+                icon={BriefcaseBusiness}
+                label="Team & Professionals"
+                description="Manage public profiles, departments, skills, experience and publishing."
+              />
             ) : null}
           </div>
         </Panel>
@@ -3777,6 +3794,22 @@ function InquiryDetailDrawer({
                 <span className="text-xs text-muted uppercase tracking-wide">Project details</span>
                 <p className="mt-0.5 break-words text-muted text-sm leading-relaxed whitespace-pre-wrap">{inquiry.details}</p>
               </div>
+              {inquiry.teamMember ? (
+                <div className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2">
+                  <span className="text-xs text-muted uppercase tracking-wide">Professional attribution</span>
+                  <p className="mt-0.5 text-sm font-medium text-primary">
+                    {inquiry.teamMember.displayName}
+                  </p>
+                  <Link
+                    href={`/${locale}/team/${inquiry.teamMember.slug}`}
+                    className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View public profile <ExternalLink className="size-3" />
+                  </Link>
+                </div>
+              ) : null}
               <p className="text-xs text-muted">Submitted {formatDate(inquiry.createdAt)}</p>
             </div>
           </section>
@@ -4259,6 +4292,12 @@ function InquiryCard({
         </div>
       </div>
       <p className="mt-2 text-xs text-muted line-clamp-2 leading-relaxed">{inquiry.details}</p>
+      {inquiry.teamMember ? (
+        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent/5 px-2 py-0.5 text-[11px] font-medium text-accent">
+          <BriefcaseBusiness className="size-3" />
+          {inquiry.teamMember.displayName}
+        </p>
+      ) : null}
       {inquiry.internalNotes ? (
         <p className="mt-1.5 text-xs text-accent/70 italic line-clamp-1">📝 {inquiry.internalNotes}</p>
       ) : null}

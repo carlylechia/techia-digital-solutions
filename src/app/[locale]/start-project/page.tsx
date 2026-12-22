@@ -11,6 +11,8 @@ import {
 } from "@/content/site";
 import { createMetadata } from "@/lib/seo";
 import { getPublicAppPath } from "@/lib/site-routes";
+import { pickLocalizedText } from "@/lib/team/localize";
+import { resolvePublishedTeamMemberForInquiry } from "@/lib/team/queries";
 import { notFound } from "next/navigation";
 
 export async function generateMetadata({
@@ -40,13 +42,35 @@ export async function generateMetadata({
 }
 export default async function StartProjectPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ team?: string }>;
 }) {
   const { locale: rawLocale } = await params;
   if (!isLocale(rawLocale)) notFound();
   const locale = rawLocale as Locale;
   const dict = getDictionary(locale);
+  const { team } = await searchParams;
+  const cleanTeamSlug =
+    typeof team === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(team) && team.length <= 120
+      ? team
+      : "";
+  const professionalRow = cleanTeamSlug
+    ? await resolvePublishedTeamMemberForInquiry(cleanTeamSlug)
+    : null;
+  const professional = professionalRow
+    ? {
+        id: professionalRow.id,
+        slug: professionalRow.slug,
+        displayName: professionalRow.displayName,
+        professionalTitle: pickLocalizedText(
+          locale,
+          professionalRow.professionalTitleEn,
+          professionalRow.professionalTitleFr,
+        ),
+      }
+    : null;
 
   return (
     <main>
@@ -82,7 +106,7 @@ export default async function StartProjectPage({
       />
 
       <section className="container pb-20">
-        <QuoteForm locale={locale} />
+        <QuoteForm locale={locale} professional={professional} />
       </section>
 
       <PremiumPageCta

@@ -5,6 +5,8 @@ import { dictionaries, europeLandingPages, siteConfig } from "@/content/site";
 import { getSitemapPosts } from "@/lib/blog/queries";
 import { getBlogAuthorPath, getBlogCategoryPath, getBlogIndexPath, getBlogPostPath, type BlogLocale } from "@/lib/blog/slug";
 import { getPublishedCourseSlugs } from "@/lib/courses/catalog-service";
+import { getTeamIndexPath, getTeamMemberPath } from "@/lib/team/constants";
+import { getPublishedTeamMembersForSitemap } from "@/lib/team/queries";
 
 export const revalidate = 300;
 
@@ -106,6 +108,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // the editorial application surfaces the database error to authenticated users.
   }
 
+  const localizedTeam: MetadataRoute.Sitemap = [
+    { url: `${siteConfig.url}${getTeamIndexPath("en")}`, lastModified, changeFrequency: "weekly", priority: 0.8 },
+    { url: `${siteConfig.url}${getTeamIndexPath("fr")}`, lastModified, changeFrequency: "weekly", priority: 0.8 },
+  ];
+  try {
+    const teamMembers = await getPublishedTeamMembersForSitemap();
+    for (const member of teamMembers) {
+      const memberLastModified = member.updatedAt || member.publishedAt || lastModified;
+      for (const locale of ["en", "fr"] as const) {
+        localizedTeam.push({
+          url: `${siteConfig.url}${getTeamMemberPath(locale, member.slug)}`,
+          lastModified: memberLastModified,
+          changeFrequency: "monthly",
+          priority: 0.65,
+        });
+      }
+    }
+  } catch {
+    // Team entries are best-effort: keep the rest of the sitemap available if
+    // the team tables are unavailable during a rolling deployment.
+  }
+
   const localizedBlog: MetadataRoute.Sitemap = [
     ...blogIndexEntries,
     ...dictionaries.en.blog
@@ -118,6 +142,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     { url: `${siteConfig.url}/`, lastModified, changeFrequency: "weekly", priority: 1 },
+    ...localizedTeam,
     ...localizedBlog,
     ...base.map((path) => ({ url: `${siteConfig.url}${getPublicAppPath(path)}`, lastModified, changeFrequency: "weekly" as const, priority: 0.8 })),
     ...dynamic,

@@ -10,6 +10,7 @@ import {
 import { Logo } from "@/components/brand/Logo";
 import { NewsletterForm } from "@/components/forms/newsletter-form";
 import { getBlogIndexPath } from "@/lib/blog/slug";
+import { getTeamIndexPath } from "@/lib/team/constants";
 
 export function SiteFooter({ locale }: { locale: Locale }) {
   const dict = getDictionary(locale);
@@ -48,6 +49,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
       title: dict.ui.company,
       links: [
         [dict.nav.about, "/about"],
+        [dict.nav.team, "/team"],
         [dict.nav.founder, "/founder"],
         [
           dict.nav.portfolio,
@@ -153,7 +155,9 @@ export function SiteFooter({ locale }: { locale: Locale }) {
                           ? href
                           : href === "/blog"
                             ? getBlogIndexPath(locale)
-                            : getLocalizedHref(locale, href)
+                            : href === "/team"
+                              ? getTeamIndexPath(locale)
+                              : getLocalizedHref(locale, href)
                       }
                       className="footer-link inline-block max-w-full break-words"
                     >

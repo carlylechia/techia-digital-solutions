@@ -1,12 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowRight, CheckCircle2, LoaderCircle, Send } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, CheckCircle2, LoaderCircle, Send } from "lucide-react";
 import { useState } from "react";
 import { useForm, type FieldPath } from "react-hook-form";
 import { z } from "zod";
 import { businessInquiryCategories } from "@/content/nexus-site";
 import type { Locale } from "@/content/site";
+import { teamCopy } from "@/lib/team/copy";
 import { cn } from "@/lib/utils";
 
 const contactSchema = z.object({
@@ -292,9 +293,23 @@ function getUiLocale() {
   return document.documentElement.lang.toLowerCase().startsWith("fr") ? "fr" : "en";
 }
 
-export function QuoteForm({ locale }: { locale?: Locale }) {
+export type QuoteFormProfessional = {
+  id: string;
+  slug: string;
+  displayName: string;
+  professionalTitle: string;
+};
+
+export function QuoteForm({
+  locale,
+  professional,
+}: {
+  locale?: Locale;
+  professional?: QuoteFormProfessional | null;
+}) {
   const resolvedLocale = locale ?? getUiLocale();
   const copy = quoteFormContent[resolvedLocale];
+  const inquiryCopy = teamCopy[resolvedLocale].inquiry;
   const quoteSchema = createQuoteSchema(copy);
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState(false);
@@ -342,7 +357,8 @@ export function QuoteForm({ locale }: { locale?: Locale }) {
       ].join("\n\n"),
       consent: true,
       locale: resolvedLocale,
-      honeypot: ""
+      honeypot: "",
+      ...(professional ? { teamMemberId: professional.id } : {})
     };
 
     const response = await fetch("/api/project-inquiry", {
@@ -409,6 +425,24 @@ export function QuoteForm({ locale }: { locale?: Locale }) {
             {copy.stepLabel} {step + 1} {copy.ofLabel} {copy.steps.length}
           </div>
         </div>
+
+        {professional ? (
+          <div className="mt-6 flex items-start gap-3 rounded-2xl border border-accent/25 bg-accent/5 p-4">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-accent/20 bg-accent/10 text-accent">
+              <BriefcaseBusiness className="size-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
+                {inquiryCopy.attributionLabel}
+              </p>
+              <p className="mt-1 text-sm font-semibold text-foreground">{professional.displayName}</p>
+              {professional.professionalTitle ? (
+                <p className="text-xs text-muted">{professional.professionalTitle}</p>
+              ) : null}
+              <p className="mt-1 text-xs leading-5 text-muted">{inquiryCopy.attributionHelp}</p>
+            </div>
+          </div>
+        ) : null}
 
         {submitted ? (
           <div className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">

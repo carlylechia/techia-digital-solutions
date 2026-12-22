@@ -32,6 +32,10 @@ export const projectInquirySchema = z.object({
   budgetRange: shortText,
   timeline: shortText,
   details: z.string().trim().min(20).max(5000),
+  teamMemberId: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() ? value.trim() : undefined),
+    z.string().max(40).regex(/^[a-zA-Z0-9_-]+$/).optional()
+  ),
   consent: z.boolean().refine(Boolean, "Consent is required"),
   locale,
   honeypot

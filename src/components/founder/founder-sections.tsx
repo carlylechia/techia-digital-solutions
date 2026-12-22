@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  UsersRound,
   WandSparkles,
   Workflow,
   Wrench,
@@ -72,6 +73,7 @@ type FounderLinks = {
   projectHref: string;
   solutionsHref: string;
   contactHref: string;
+  teamHref: string;
   linkedinHref: string;
   githubHref: string;
   downloadHref: string;
@@ -464,6 +466,20 @@ export function FounderSummary({
               >
                 <BriefcaseBusiness className="size-4" />
                 {content.hero.linkedinCta}
+              </FounderTrackedLink>
+              <FounderTrackedLink
+                href={links.teamHref}
+                className="btn-secondary justify-center"
+                eventName="founder_team_click"
+                eventParams={{ location: "summary", locale }}
+                ariaLabel={
+                  locale === "fr"
+                    ? "Découvrir toute l’équipe teChia"
+                    : "Meet the wider teChia team"
+                }
+              >
+                <UsersRound className="size-4" />
+                {locale === "fr" ? "Découvrir l’équipe" : "Meet the wider team"}
               </FounderTrackedLink>
               <FounderTrackedLink
                 href={links.contactHref}

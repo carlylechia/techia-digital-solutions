@@ -204,12 +204,18 @@ model ProjectInquiry {
   internalNotes     String?
   clientId          String?
   client            Client?  @relation("InquiryClient", fields: [clientId], references: [id], onDelete: SetNull)
+  // Optional attribution when the visitor starts the inquiry from a
+  // professional's public profile. Nullable so every existing inquiry and form
+  // remains valid; SetNull keeps the inquiry if a professional is ever removed.
+  teamMemberId      String?
+  teamMember        TeamMember? @relation(fields: [teamMemberId], references: [id], onDelete: SetNull)
   convertedToTaskId String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   @@index([createdAt])
   @@index([clientId])
+  @@index([teamMemberId])
 }
 
 model ContactMessage {
@@ -242,15 +248,16 @@ model NewsletterSubscriber {
 }
 
 model CaseStudy {
-  id          String   @id @default(cuid())
-  slug        String   @unique
-  title       String
-  description String
-  type        String
-  content     Json
-  published   Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                 String                   @id @default(cuid())
+  slug               String                   @unique
+  title              String
+  description        String
+  type               String
+  content            Json
+  published          Boolean                  @default(true)
+  teamPortfolioLinks TeamPortfolioCaseStudy[]
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
 }
 
 model BlogPost {
@@ -644,6 +651,7 @@ model Client {
   portalRequirements  PortalRequirement[]
   portalNotifications PortalNotification[]
   portalPayments      PortalPayment[]
+  teamAssignments     TeamProjectAssignment[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
@@ -713,6 +721,7 @@ model ClientProject {
   portalRequirements    PortalRequirement[]
   tasks                 ProcessTask[]
   portalPaymentProjects PortalPaymentProject[]
+  teamAssignments       TeamProjectAssignment[]
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 
@@ -2517,4 +2526,285 @@ model MetaPublishingSettings {
   updatedAt         DateTime   @updatedAt
 
   @@index([updatedById])
+}
+
+// ─── Team & Professionals Directory ──────────────────────────────────────────
+// Additive professional-profile system. A single TeamMember row holds both the
+// English and French content, so one professional is never duplicated per
+// language. Public visibility is enforced server-side everywhere: a profile is
+// public only while status = PUBLISHED, isPublished = true and archivedAt IS NULL.
+// Relationship type is an administrative classification and is never exposed on
+// public pages.
+
+enum TeamRelationshipType {
+  CORE_TEAM
+  EMPLOYEE
+  FREELANCE
+  INDEPENDENT_CONTRACTOR
+  STRATEGIC_PARTNER
+}
+
+enum TeamAvailabilityStatus {
+  AVAILABLE
+  LIMITED_AVAILABILITY
+  UNAVAILABLE
+  NOT_DISCLOSED
+}
+
+enum TeamPublicationStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model TeamDepartment {
+  id            String       @id @default(cuid())
+  nameEn        String
+  nameFr        String
+  slug          String       @unique
+  descriptionEn String?      @db.Text
+  descriptionFr String?      @db.Text
+  icon          String?
+  sortOrder     Int          @default(0)
+  isActive      Boolean      @default(true)
+  members       TeamMember[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@index([sortOrder])
+}
+
+model TeamMember {
+  id                   String                  @id @default(cuid())
+  slug                 String                  @unique
+  firstName            String
+  lastName             String
+  displayName          String
+  professionalTitleEn  String
+  professionalTitleFr  String?
+  shortBioEn           String                  @db.Text
+  shortBioFr           String?                 @db.Text
+  biographyEn          String?                 @db.Text
+  biographyFr          String?                 @db.Text
+  philosophyEn         String?                 @db.Text
+  philosophyFr         String?                 @db.Text
+  profileImageUrl      String?
+  profileImagePublicId String?
+  profileImageAlt      String?
+  coverImageUrl        String?
+  coverImagePublicId   String?
+  coverImageAlt        String?
+  location             String?
+  country              String?
+  relationshipType     TeamRelationshipType    @default(EMPLOYEE)
+  departmentId         String?
+  department           TeamDepartment?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  yearsOfExperience    Int?
+  availabilityStatus   TeamAvailabilityStatus  @default(NOT_DISCLOSED)
+  employmentStartDate  DateTime?
+  isFounder            Boolean                 @default(false)
+  isFeatured           Boolean                 @default(false)
+  // status is the source of truth. isPublished mirrors it and is kept in sync
+  // by the service layer; public queries require both so a stray out-of-band
+  // update can only hide a profile, never publish one accidentally.
+  status               TeamPublicationStatus   @default(DRAFT)
+  isPublished          Boolean                 @default(false)
+  sortOrder            Int                     @default(0)
+  publishedAt          DateTime?
+  seoTitleEn           String?
+  seoTitleFr           String?
+  seoDescriptionEn     String?                 @db.Text
+  seoDescriptionFr     String?                 @db.Text
+  archivedAt           DateTime?
+  skills               TeamMemberSkill[]
+  experiences          TeamExperience[]
+  educations           TeamEducation[]
+  certifications       TeamCertification[]
+  portfolioItems       TeamPortfolioItem[]
+  socialLinks          TeamMemberSocialLink[]
+  projectAssignments   TeamProjectAssignment[]
+  inquiries            ProjectInquiry[]
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  @@index([status, isPublished, archivedAt])
+  @@index([status, sortOrder])
+  @@index([departmentId, status])
+  @@index([isFeatured, status])
+  @@index([relationshipType])
+  @@index([publishedAt])
+  @@index([updatedAt])
+}
+
+model TeamSkill {
+  id          String            @id @default(cuid())
+  name        String
+  slug        String            @unique
+  category    String?
+  description String?           @db.Text
+  members     TeamMemberSkill[]
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([category])
+  @@index([name])
+}
+
+model TeamMemberSkill {
+  teamMemberId     String
+  teamMember       TeamMember @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  skillId          String
+  skill            TeamSkill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  // Optional and admin-entered only. Public pages never infer proficiency.
+  proficiencyLevel String?
+  isFeatured       Boolean    @default(false)
+  sortOrder        Int        @default(0)
+  createdAt        DateTime   @default(now())
+
+  @@id([teamMemberId, skillId])
+  @@index([skillId])
+  @@index([teamMemberId, sortOrder])
+}
+
+model TeamExperience {
+  id            String     @id @default(cuid())
+  teamMemberId  String
+  teamMember    TeamMember @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  organization  String
+  positionEn    String
+  positionFr    String?
+  descriptionEn String?    @db.Text
+  descriptionFr String?    @db.Text
+  location      String?
+  startDate     DateTime
+  endDate       DateTime?
+  isCurrent     Boolean    @default(false)
+  sortOrder     Int        @default(0)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([teamMemberId, sortOrder])
+  @@index([teamMemberId, startDate(sort: Desc)])
+}
+
+model TeamEducation {
+  id              String     @id @default(cuid())
+  teamMemberId    String
+  teamMember      TeamMember @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  institution     String
+  qualificationEn String
+  qualificationFr String?
+  fieldOfStudy    String?
+  descriptionEn   String?    @db.Text
+  descriptionFr   String?    @db.Text
+  startDate       DateTime?
+  endDate         DateTime?
+  credentialUrl   String?
+  sortOrder       Int        @default(0)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([teamMemberId, sortOrder])
+}
+
+model TeamCertification {
+  id                  String     @id @default(cuid())
+  teamMemberId        String
+  teamMember          TeamMember @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  name                String
+  issuingOrganization String
+  issueDate           DateTime?
+  expiryDate          DateTime?
+  credentialId        String?
+  credentialUrl       String?
+  description         String?    @db.Text
+  sortOrder           Int        @default(0)
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  @@index([teamMemberId, sortOrder])
+}
+
+model TeamPortfolioItem {
+  id                 String                   @id @default(cuid())
+  teamMemberId       String
+  teamMember         TeamMember               @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  titleEn            String
+  titleFr            String?
+  slug               String
+  descriptionEn      String                   @db.Text
+  descriptionFr      String?                  @db.Text
+  roleEn             String?
+  roleFr             String?
+  projectUrl         String?
+  repositoryUrl      String?
+  coverImageUrl      String?
+  coverImagePublicId String?
+  coverImageAlt      String?
+  // Validated array of { url, publicId?, alt } objects. The service layer only
+  // writes values that pass galleryImageSchema, never arbitrary JSON.
+  galleryImages      Json?
+  technologies       String[]                 @default([])
+  completionDate     DateTime?
+  isFeatured         Boolean                  @default(false)
+  isPublished        Boolean                  @default(true)
+  sortOrder          Int                      @default(0)
+  caseStudies        TeamPortfolioCaseStudy[]
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  @@unique([teamMemberId, slug])
+  @@index([teamMemberId, sortOrder])
+  @@index([teamMemberId, isPublished])
+}
+
+/// Many-to-many bridge between an individual's portfolio entry and an existing
+/// teChia CaseStudy. Case studies are referenced, never duplicated.
+model TeamPortfolioCaseStudy {
+  portfolioItemId String
+  portfolioItem   TeamPortfolioItem @relation(fields: [portfolioItemId], references: [id], onDelete: Cascade)
+  caseStudyId     String
+  caseStudy       CaseStudy         @relation(fields: [caseStudyId], references: [id], onDelete: Cascade)
+  createdAt       DateTime          @default(now())
+
+  @@id([portfolioItemId, caseStudyId])
+  @@index([caseStudyId])
+}
+
+model TeamMemberSocialLink {
+  id           String     @id @default(cuid())
+  teamMemberId String
+  teamMember   TeamMember @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  platform     String
+  label        String?
+  url          String
+  sortOrder    Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([teamMemberId, sortOrder])
+}
+
+/// Forward-compatible staffing link between a professional and existing client
+/// or project records. Intentionally not surfaced in the public directory yet;
+/// no existing client/project behaviour depends on it.
+model TeamProjectAssignment {
+  id              String         @id @default(cuid())
+  teamMemberId    String
+  teamMember      TeamMember     @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  clientId        String?
+  client          Client?        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientProjectId String?
+  clientProject   ClientProject? @relation(fields: [clientProjectId], references: [id], onDelete: Cascade)
+  roleEn          String?
+  roleFr          String?
+  startDate       DateTime?
+  endDate         DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([teamMemberId])
+  @@index([clientId])
+  @@index([clientProjectId])
 }

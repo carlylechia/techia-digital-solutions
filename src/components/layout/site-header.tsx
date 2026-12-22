@@ -16,6 +16,7 @@ import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { DesktopNav, type DesktopNavEntry } from "./desktop-nav";
 import { getBlogIndexPath } from "@/lib/blog/slug";
+import { getTeamIndexPath } from "@/lib/team/constants";
 
 type NavItem = {
   id: string;
@@ -65,6 +66,7 @@ export function SiteHeader({
       label: dict.nav.aiConsultant,
     },
     { href: getLocalizedHref(locale, "/about"), label: dict.nav.about },
+    { href: getTeamIndexPath(locale), label: dict.nav.team },
     { href: getLocalizedHref(locale, "/contact"), label: dict.nav.contact },
   ] as const;
 
@@ -142,7 +144,12 @@ export function SiteHeader({
       const mergedPath =
         mergedPathMap.get(normalizedLocalPath) ?? normalizedLocalPath;
 
-      const corePath = normalizedLocalPath === "/blog" ? getBlogIndexPath(locale) : mergedPath;
+      const corePath =
+        normalizedLocalPath === "/blog"
+          ? getBlogIndexPath(locale)
+          : normalizedLocalPath === "/team"
+            ? getTeamIndexPath(locale)
+            : mergedPath;
       const matchingCore = coreNavOrder.find((coreItem) =>
         matchesHref(coreItem.href, corePath),
       );
@@ -206,6 +213,7 @@ export function SiteHeader({
           industries: "Secteurs servis",
           pricing: "Offres",
           aboutHint: "L’entreprise, l’équipe et les principes de travail.",
+          teamHint: "Les spécialistes derrière les solutions teChia.",
           founderHint: "L’histoire et la vision derrière teChia.",
           portfolioHint: "Des projets sélectionnés et leurs résultats.",
           processHint: "Comment teChia passe du brief au lancement.",
@@ -226,6 +234,7 @@ export function SiteHeader({
           industries: "Industries served",
           pricing: "Pricing",
           aboutHint: "The company, team, and operating principles.",
+          teamHint: "The specialists behind teChia solutions.",
           founderHint: "The story and thinking behind teChia.",
           portfolioHint: "Selected projects and business outcomes.",
           processHint: "How teChia moves from brief to launch.",
@@ -318,6 +327,12 @@ export function SiteHeader({
           href: getLocalizedHref(locale, "/about"),
           description: navCopy.aboutHint,
           active: matchesHref(pathname, getLocalizedHref(locale, "/about")),
+        },
+        {
+          label: dict.nav.team,
+          href: getTeamIndexPath(locale),
+          description: navCopy.teamHint,
+          active: matchesHref(pathname, getTeamIndexPath(locale)),
         },
         {
           label: dict.nav.founder,

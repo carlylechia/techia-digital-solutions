@@ -251,7 +251,15 @@ export async function loadAdminDashboardData(prisma: NonNullable<ReturnType<type
     prisma.lead.findMany({ orderBy: { createdAt: "desc" }, take: 10, include: { client: { select: { id: true, name: true, slug: true } } } }),
     prisma.contactMessage.findMany({ orderBy: { createdAt: "desc" }, take: 10, include: { client: { select: { id: true, name: true, slug: true } } } }),
     prisma.demoRequest.findMany({ orderBy: { createdAt: "desc" }, take: 10, include: { client: { select: { id: true, name: true, slug: true } } } }),
-    prisma.projectInquiry.findMany({ orderBy: { createdAt: "desc" }, take: 10, include: { lead: true, client: { select: { id: true, name: true, slug: true } } } }),
+    prisma.projectInquiry.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      include: {
+        lead: true,
+        client: { select: { id: true, name: true, slug: true } },
+        teamMember: { select: { id: true, slug: true, displayName: true } }
+      }
+    }),
     prisma.newsletterSubscriber.findMany({ orderBy: { createdAt: "desc" }, take: 10 }),
     prisma.adminRole.findMany({ orderBy: [{ level: "desc" }, { label: "asc" }], include: { _count: { select: { users: true } } } }),
     prisma.adminUser.findMany({ orderBy: { createdAt: "desc" }, take: 24, include: { roleRef: true, createdBy: { select: { name: true, email: true } } } }),
@@ -446,6 +454,7 @@ export async function loadAdminDashboardData(prisma: NonNullable<ReturnType<type
       clientId: inquiry.clientId,
       convertedToTaskId: inquiry.convertedToTaskId,
       client: inquiry.client ?? null,
+      teamMember: inquiry.teamMember ?? null,
       lead: inquiry.lead
         ? {
             ...inquiry.lead,

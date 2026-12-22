@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, LayoutDashboard, Target, UserRound, Users } from "lucide-react";
+import { BriefcaseBusiness, ChevronRight, LayoutDashboard, Target, UserRound, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function AdminSectionBreadcrumbs({ locale }: { locale: string }) {
   const pathname = usePathname() || "";
   const inCrm = pathname.startsWith(`/${locale}/admin/crm`);
   const inOutreach = pathname.startsWith(`/${locale}/admin/outreach`);
+  const inTeam = pathname.startsWith(`/${locale}/admin/team`);
   const inProfile = pathname.startsWith(`/${locale}/admin/profile`);
 
   const crumbs: Array<{
@@ -20,6 +21,7 @@ export function AdminSectionBreadcrumbs({ locale }: { locale: string }) {
     { href: `/${locale}/admin`, label: "Admin workspace", icon: LayoutDashboard, active: false },
     ...(inCrm ? [{ href: `/${locale}/admin/crm`, label: "CRM contacts", icon: Users, active: true }] : []),
     ...(inOutreach ? [{ href: `/${locale}/admin/outreach`, label: "Outreach console", icon: Target, active: true }] : []),
+    ...(inTeam ? [{ href: `/${locale}/admin/team`, label: "Team & professionals", icon: BriefcaseBusiness, active: true }] : []),
     { href: `/${locale}/admin/profile`, label: "My profile", icon: UserRound, active: inProfile },
   ];
 

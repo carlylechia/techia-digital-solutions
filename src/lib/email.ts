@@ -103,6 +103,7 @@ export async function sendContactNotification(data: {
 export async function sendProjectInquiryNotification(data: {
   name: string; email: string; phone?: string | null; whatsapp?: string | null; company?: string | null;
   country?: string | null; businessType?: string; need?: string; budgetRange?: string; timeline?: string; details?: string;
+  teamMemberName?: string | null;
 }) {
   const content = `
     <p style="color:#94a3b8;font-size:14px;margin:0 0 16px;">A new project inquiry was submitted. A lead has been automatically created.</p>
@@ -110,6 +111,7 @@ export async function sendProjectInquiryNotification(data: {
       ["Name", data.name], ["Email", data.email], ["Phone", data.phone],
       ["WhatsApp", data.whatsapp], ["Company", data.company], ["Country", data.country],
       ["Business type", data.businessType], ["Need", data.need],
+      ["Professional", data.teamMemberName],
       ["Budget", data.budgetRange], ["Timeline", data.timeline]
     ])}
     ${data.details ? `<div style="background:#0a0a0f;border:1px solid #1e1e2e;border-radius:12px;padding:20px;margin:16px 0;">

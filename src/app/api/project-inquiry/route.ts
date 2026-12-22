@@ -4,6 +4,7 @@ import { apiError, apiOk, payloadLocale, readRequestJson } from "@/lib/api";
 import { getPrisma } from "@/lib/prisma";
 import { checkRateLimit, requestIp } from "@/lib/rate-limit";
 import { sanitizeObject } from "@/lib/sanitize";
+import { resolveTeamMemberForInquiryById } from "@/lib/team/queries";
 import { projectInquirySchema } from "@/lib/validation";
 
 export async function POST(request: NextRequest) {
@@ -18,10 +19,17 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: locale === "fr" ? "Données invalides" : "Invalid payload", code: "invalid_payload", issues: parsed.error.issues }, { status: 400 });
   if (parsed.data.honeypot) return apiOk();
   const data = sanitizeObject(parsed.data);
+  let attributedProfessional: { id: string; displayName: string } | null = null;
 
   try {
     const prisma = getPrisma();
     if (prisma) {
+      const rawTeamMemberId = typeof data.teamMemberId === "string" ? data.teamMemberId.trim() : "";
+      if (rawTeamMemberId) {
+        const member = await resolveTeamMemberForInquiryById(rawTeamMemberId);
+        if (member) attributedProfessional = { id: member.id, displayName: member.displayName };
+      }
+
       const lead = await prisma.lead.create({
         data: {
           name: data.name,
@@ -35,7 +43,15 @@ export async function POST(request: NextRequest) {
         }
       });
       const inquiry = await prisma.projectInquiry.create({
-        data: { leadId: lead.id, businessType: data.businessType, need: data.need, budgetRange: data.budgetRange, timeline: data.timeline, details: data.details }
+        data: {
+          leadId: lead.id,
+          businessType: data.businessType,
+          need: data.need,
+          budgetRange: data.budgetRange,
+          timeline: data.timeline,
+          details: data.details,
+          teamMemberId: attributedProfessional?.id ?? null
+        }
       });
 
       // Auto-create a task on the inquiry pipeline board
@@ -66,11 +82,11 @@ export async function POST(request: NextRequest) {
   }
 
   // Email notification is best-effort — failure must not fail the submission
-  fireProjectInquiryEmail(data);
+  fireProjectInquiryEmail(data, attributedProfessional?.displayName ?? null);
   return apiOk();
 }
 
-function fireProjectInquiryEmail(data: ReturnType<typeof sanitizeObject>) {
+function fireProjectInquiryEmail(data: ReturnType<typeof sanitizeObject>, teamMemberName: string | null) {
   sendProjectInquiryNotification({
     name: data.name as string,
     email: data.email as string,
@@ -82,7 +98,8 @@ function fireProjectInquiryEmail(data: ReturnType<typeof sanitizeObject>) {
     need: data.need as string | undefined,
     budgetRange: data.budgetRange as string | undefined,
     timeline: data.timeline as string | undefined,
-    details: data.details as string | undefined
+    details: data.details as string | undefined,
+    teamMemberName
   }).catch((err) => {
     console.error("[project-inquiry] notification_email_failed", { email: data.email, message: err instanceof Error ? err.message : err });
   });

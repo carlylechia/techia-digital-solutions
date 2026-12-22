@@ -104,7 +104,7 @@ export function proxy(request: NextRequest) {
   if (
     segments.length >= 2 &&
     isLocale(segments[0]) &&
-    ["blog", "admin", "writer"].includes(segments[1])
+    ["blog", "admin", "writer", "team"].includes(segments[1])
   ) {
     const response = NextResponse.next();
     response.cookies.set("techia-locale", segments[0], {
@@ -145,7 +145,12 @@ export function proxy(request: NextRequest) {
   }
 
   const locale = getPreferredLocale(request);
-  if (normalizedPath === "/blog" || normalizedPath.startsWith("/blog/")) {
+  if (
+    normalizedPath === "/blog" ||
+    normalizedPath.startsWith("/blog/") ||
+    normalizedPath === "/team" ||
+    normalizedPath.startsWith("/team/")
+  ) {
     const url = request.nextUrl.clone();
     url.pathname = `/${locale}${normalizedPath}`;
     const response = NextResponse.redirect(url, 308);

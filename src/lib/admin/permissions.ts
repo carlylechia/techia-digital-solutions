@@ -26,6 +26,9 @@ export const ADMIN_PERMISSIONS = [
   "outreach.view",
   "outreach.manage",
   "outreach.send",
+  "team.view",
+  "team.manage",
+  "team.publish",
   "academy.catalog.manage",
   "academy.orders.view",
   "academy.orders.manage",
@@ -83,6 +86,9 @@ export const ADMIN_PERMISSION_LABELS: Record<AdminPermission, string> = {
   "outreach.view": "View outreach engine",
   "outreach.manage": "Manage outreach campaigns",
   "outreach.send": "Send outreach email",
+  "team.view": "View team & professionals workspace",
+  "team.manage": "Manage professional profiles, departments and skills",
+  "team.publish": "Publish, unpublish and archive professional profiles",
   "academy.catalog.manage": "Manage academy catalog",
   "academy.orders.view": "View academy orders",
   "academy.orders.manage": "Manage academy orders",
@@ -125,6 +131,12 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
     label: "AI dashboards",
     description: "Control who can open the AI Conversations, AI Leads, and AI Usage sections.",
     permissions: ["ai.conversations.view", "ai.leads.view", "ai.usage.view"]
+  },
+  {
+    id: "team",
+    label: "Team & professionals",
+    description: "View the professional directory workspace, edit profiles and control public publishing.",
+    permissions: ["team.view", "team.manage", "team.publish"]
   },
   {
     id: "academy",
@@ -223,6 +235,7 @@ export const DEFAULT_ADMIN_ROLES: AdminRoleSeed[] = [
       "bonus_claims.manage",
       "outreach.view",
       "outreach.manage",
+      "team.view",
       ...AI_SECTION_PERMISSIONS
     ]
   },
@@ -241,6 +254,9 @@ export const DEFAULT_ADMIN_ROLES: AdminRoleSeed[] = [
       "blog.media.manage",
       "blog.audit.view",
       "academy.catalog.manage",
+      "team.view",
+      "team.manage",
+      "team.publish",
       ...AI_SECTION_PERMISSIONS
     ]
   },
@@ -259,6 +275,7 @@ export const DEFAULT_ADMIN_ROLES: AdminRoleSeed[] = [
       "outreach.view",
       "outreach.manage",
       "academy.orders.view",
+      "team.view",
       ...AI_SECTION_PERMISSIONS
     ]
   },
@@ -281,7 +298,7 @@ export const DEFAULT_ADMIN_ROLES: AdminRoleSeed[] = [
     label: "Viewer",
     description: "Read-only access for reporting and leadership visibility.",
     level: 10,
-    permissions: ["dashboard.view", "audit.view", ...AI_SECTION_PERMISSIONS]
+    permissions: ["dashboard.view", "audit.view", "team.view", ...AI_SECTION_PERMISSIONS]
   }
 ];
 

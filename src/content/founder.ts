@@ -5,6 +5,7 @@ import {
   siteConfig,
   type Locale,
 } from "@/content/site";
+import { getTeamIndexPath } from "@/lib/team/constants";
 
 export const FOUNDER_NAME = "Chia Carlyle";
 
@@ -1232,6 +1233,7 @@ export function getFounderLinks(locale: Locale) {
       mergedPageAnchors.services.solutions,
     ),
     contactHref: getLocalizedHref(locale, "/contact"),
+    teamHref: getTeamIndexPath(locale),
     linkedinHref: founderLinks.linkedin,
     githubHref: GITHUB_URL || siteConfig.socials.github,
     downloadHref: founderLinks.resumeDownload,
