@@ -96,12 +96,37 @@ export default async function AILeadsPage({
   const sp = await searchParams;
   const scoreFilter = sp.score ?? "";
   const statusFilter = sp.status ?? "";
+  const campaignFilter = sp.campaign ?? "";
+  const serviceFilter = sp.service ?? "";
+  const sourceFilter = sp.source ?? "";
+  const searchFilter = (sp.q ?? "").trim();
+  const fromFilter = sp.from ?? "";
+  const toFilter = sp.to ?? "";
   const page = Math.max(1, parseInt(sp.page ?? "1", 10));
   const pageSize = 20;
 
   const where: Record<string, unknown> = {};
   if (scoreFilter) where.leadScore = scoreFilter;
   if (statusFilter) where.status = statusFilter;
+  if (campaignFilter) where.campaignName = { contains: campaignFilter, mode: "insensitive" };
+  if (serviceFilter) where.serviceInterest = { contains: serviceFilter, mode: "insensitive" };
+  if (sourceFilter) where.source = sourceFilter;
+  if (searchFilter) {
+    where.OR = [
+      { name: { contains: searchFilter, mode: "insensitive" } },
+      { email: { contains: searchFilter, mode: "insensitive" } },
+      { companyName: { contains: searchFilter, mode: "insensitive" } },
+      { projectSummary: { contains: searchFilter, mode: "insensitive" } },
+    ];
+  }
+  if (fromFilter || toFilter) {
+    const createdAt: Record<string, Date> = {};
+    const fromDate = fromFilter ? new Date(`${fromFilter}T00:00:00`) : null;
+    const toDate = toFilter ? new Date(`${toFilter}T23:59:59.999`) : null;
+    if (fromDate && !Number.isNaN(fromDate.getTime())) createdAt.gte = fromDate;
+    if (toDate && !Number.isNaN(toDate.getTime())) createdAt.lte = toDate;
+    if (Object.keys(createdAt).length) where.createdAt = createdAt;
+  }
 
   const result = await (async () => {
     try {
@@ -123,6 +148,14 @@ export default async function AILeadsPage({
             timeline: true,
             leadScore: true,
             status: true,
+            source: true,
+            campaignId: true,
+            campaignName: true,
+            entryPoint: true,
+            triggerType: true,
+            sourceUrl: true,
+            visitorLocale: true,
+            engagementMode: true,
             createdAt: true,
           },
         }),
@@ -159,6 +192,28 @@ export default async function AILeadsPage({
   const totalPages = Math.ceil(total / pageSize);
   const baseHref = "/admin/ai-leads";
 
+  const buildQuery = (overrides: Record<string, string | number | undefined> = {}) => {
+    const params = new URLSearchParams();
+    const values: Record<string, string | number | undefined> = {
+      score: scoreFilter,
+      status: statusFilter,
+      campaign: campaignFilter,
+      service: serviceFilter,
+      source: sourceFilter,
+      q: searchFilter,
+      from: fromFilter,
+      to: toFilter,
+      page,
+      ...overrides,
+    };
+    for (const [key, value] of Object.entries(values)) {
+      if (value === undefined || value === "" || (key === "page" && value === 1)) continue;
+      params.set(key, String(value));
+    }
+    return params.toString();
+  };
+  const exportHref = `/api/admin/ai-leads/export?${buildQuery({ page: undefined })}`;
+
   return (
     <main className="min-h-dvh bg-background px-3 pb-28 pt-5 text-primary sm:px-4 sm:pb-12 sm:pt-8">
       <div className="mx-auto max-w-7xl">
@@ -174,7 +229,7 @@ export default async function AILeadsPage({
               {["", "HOT", "WARM", "COLD"].map((s) => (
                 <a
                   key={s || "all-score"}
-                  href={`${baseHref}?score=${s}&status=${statusFilter}&page=1`}
+                  href={`${baseHref}?${buildQuery({ score: s, page: 1 })}`}
                   className={[
                     "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
                     scoreFilter === s
@@ -190,7 +245,7 @@ export default async function AILeadsPage({
               {["", "NEW", "CONTACTED", "QUALIFIED", "CLOSED", "CONVERTED"].map((s) => (
                 <a
                   key={s || "all-status"}
-                  href={`${baseHref}?score=${scoreFilter}&status=${s}&page=1`}
+                  href={`${baseHref}?${buildQuery({ status: s, page: 1 })}`}
                   className={[
                     "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
                     statusFilter === s
@@ -202,6 +257,72 @@ export default async function AILeadsPage({
                 </a>
               ))}
             </div>
+            <form
+              method="get"
+              className="grid gap-1.5 sm:grid-cols-3 xl:grid-cols-6"
+              aria-label="Filter AI leads"
+            >
+              {scoreFilter ? <input type="hidden" name="score" value={scoreFilter} /> : null}
+              {statusFilter ? <input type="hidden" name="status" value={statusFilter} /> : null}
+              <input
+                name="campaign"
+                defaultValue={campaignFilter}
+                placeholder="Campaign"
+                className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-primary placeholder:text-muted"
+              />
+              <input
+                name="service"
+                defaultValue={serviceFilter}
+                placeholder="Service"
+                className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-primary placeholder:text-muted"
+              />
+              <input
+                name="source"
+                defaultValue={sourceFilter}
+                placeholder="Source"
+                className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-primary placeholder:text-muted"
+              />
+              <input
+                name="q"
+                defaultValue={searchFilter}
+                placeholder="Search name, email…"
+                className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-primary placeholder:text-muted"
+              />
+              <input
+                type="date"
+                name="from"
+                defaultValue={fromFilter}
+                aria-label="From date"
+                className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-primary"
+              />
+              <input
+                type="date"
+                name="to"
+                defaultValue={toFilter}
+                aria-label="To date"
+                className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-primary"
+              />
+              <div className="flex flex-wrap gap-1.5 sm:col-span-3 xl:col-span-6">
+                <button
+                  type="submit"
+                  className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  Filter
+                </button>
+                <a
+                  href={baseHref}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted hover:text-primary"
+                >
+                  Reset
+                </a>
+                <a
+                  href={exportHref}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted hover:text-primary"
+                >
+                  Export CSV
+                </a>
+              </div>
+            </form>
           </div>
         </AdminSubpageHeader>
 
@@ -214,6 +335,7 @@ export default async function AILeadsPage({
                 <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Email / Phone</th>
                 <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Company · Industry</th>
                 <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Service</th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Campaign · Entry</th>
                 <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Budget · Timeline</th>
                 <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Score</th>
                 <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">Status</th>
@@ -223,7 +345,7 @@ export default async function AILeadsPage({
             <tbody>
               {leads.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-muted">
+                  <td colSpan={9} className="px-4 py-10 text-center text-muted">
                     No AI leads found.
                   </td>
                 </tr>
@@ -257,6 +379,20 @@ export default async function AILeadsPage({
                     </div>
                   </td>
                   <td className="px-4 py-3 text-primary text-xs">{lead.serviceInterest}</td>
+                  <td className="px-4 py-3 text-muted">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-xs text-primary">{lead.campaignName || "Direct"}</span>
+                      <span className="text-[11px] text-muted/70">
+                        {lead.entryPoint || lead.source}
+                        {lead.triggerType ? ` · ${lead.triggerType}` : ""}
+                      </span>
+                      {lead.engagementMode && (
+                        <span className="text-[10px] uppercase tracking-wide text-muted/60">
+                          {lead.engagementMode}
+                        </span>
+                      )}
+                    </div>
+                  </td>
                   <td className="px-4 py-3 text-muted">
                     <div className="flex flex-col gap-0.5">
                       <span className="text-xs">{lead.budgetRange || "—"}</span>
@@ -301,7 +437,7 @@ export default async function AILeadsPage({
             <div className="flex gap-2">
               {page > 1 && (
                 <a
-                  href={`${baseHref}?score=${scoreFilter}&status=${statusFilter}&page=${page - 1}`}
+                  href={`${baseHref}?${buildQuery({ page: page - 1 })}`}
                   className="rounded-xl border border-border bg-background/70 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:border-accent"
                 >
                   ← Previous
@@ -309,7 +445,7 @@ export default async function AILeadsPage({
               )}
               {page < totalPages && (
                 <a
-                  href={`${baseHref}?score=${scoreFilter}&status=${statusFilter}&page=${page + 1}`}
+                  href={`${baseHref}?${buildQuery({ page: page + 1 })}`}
                   className="rounded-xl border border-border bg-background/70 px-3 py-1.5 text-sm font-medium text-primary transition-colors hover:border-accent"
                 >
                   Next →

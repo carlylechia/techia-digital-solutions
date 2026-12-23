@@ -2,6 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import {
+  AI_CHAT_OPEN_EVENT,
+  ENGAGEMENT_SETTINGS_EVENT,
+  dispatchAIChatState,
+  type EngagementSettingsDetail,
+} from "@/lib/ai/open-chat";
 
 const AIChatPanel = dynamic(() => import("./AIChatPanel").then((module) => module.AIChatPanel), {
   ssr: false,
@@ -12,6 +18,33 @@ import { MessageCircleMore, Sparkles, X } from "lucide-react";
 export function AIChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [isScrollLocked, setIsScrollLocked] = useState(false);
+  const [agentEnabled, setAgentEnabled] = useState(true);
+
+  // The admin "AI Growth Agent" flag is enforced server-side as well; this
+  // listener only keeps the button from inviting a request that would fail.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<EngagementSettingsDetail>).detail;
+      if (!detail || typeof detail.growthAgentEnabled !== "boolean") return;
+      setAgentEnabled(detail.growthAgentEnabled);
+      if (!detail.growthAgentEnabled) setIsOpen(false);
+    };
+    window.addEventListener(ENGAGEMENT_SETTINGS_EVENT, handler);
+    return () => window.removeEventListener(ENGAGEMENT_SETTINGS_EVENT, handler);
+  }, []);
+
+  // Engagement surfaces open the one shared widget through this event.
+  useEffect(() => {
+    const handler = () => setIsOpen(true);
+    window.addEventListener(AI_CHAT_OPEN_EVENT, handler);
+    return () => window.removeEventListener(AI_CHAT_OPEN_EVENT, handler);
+  }, []);
+
+  // Let the engagement coordinator suppress overlapping surfaces.
+  useEffect(() => {
+    dispatchAIChatState(isOpen);
+    return () => dispatchAIChatState(false);
+  }, [isOpen]);
 
   // Close on Escape
   useEffect(() => {
@@ -69,6 +102,7 @@ export function AIChatWidget() {
       <button
         onClick={() => setIsOpen((v) => !v)}
         className={[
+          !agentEnabled ? "hidden" : "",
           "group fixed bottom-4 right-4 z-50 flex h-16 w-16 items-center justify-center",
           "rounded-full text-white transition-transform duration-200 hover:scale-[1.03] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
           isOpen || isScrollLocked

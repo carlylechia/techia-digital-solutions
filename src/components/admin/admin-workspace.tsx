@@ -3,6 +3,7 @@
 import {
   Activity,
   BadgeCheck,
+  BarChart3,
   BookOpenText,
   BriefcaseBusiness,
   CheckCircle2,
@@ -24,6 +25,7 @@ import {
   LockKeyhole,
   LogOut,
   Mail,
+  Megaphone,
   Menu,
   MessageCircle,
   MessageSquare,
@@ -779,6 +781,22 @@ export function AdminWorkspace({ locale, data, currentUser }: AdminWorkspaceProp
         label: "Team & Professionals",
         description: "Profiles, departments, skills and publishing",
         icon: BriefcaseBusiness,
+      });
+    }
+    if (can("engagement.view")) {
+      links.push({
+        href: `/${locale}/admin/engagement`,
+        label: "Website Engagement",
+        description: "Welcome, exit intent, prompts and directives",
+        icon: Megaphone,
+      });
+    }
+    if (can("engagement.analytics.view")) {
+      links.push({
+        href: `/${locale}/admin/engagement/analytics`,
+        label: "Engagement Analytics",
+        description: "Impressions, chats, leads and conversions",
+        icon: BarChart3,
       });
     }
     return links;

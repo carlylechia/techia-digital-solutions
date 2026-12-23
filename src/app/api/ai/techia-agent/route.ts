@@ -9,6 +9,21 @@ import {
   estimateCost,
 } from "@/lib/ai/token-estimation";
 import { TECHIA_SYSTEM_PROMPT } from "@/lib/ai/prompts";
+import {
+  ENGAGEMENT_MODE_CONFIG,
+  buildEntryContextInstruction,
+  buildModeInstructions,
+  isAcademyMode,
+  normalizeEngagementMode,
+} from "@/lib/ai/modes";
+import {
+  buildServiceKnowledgeContext,
+  inferServiceSlugFromPath,
+  isAcademyRelatedMessage,
+  resolveServiceKnowledge,
+} from "@/lib/ai/service-knowledge";
+import { scoreLead } from "@/lib/ai/lead-scoring";
+import { getEngagementSettings } from "@/lib/engagement/service";
 import { buildAcademyCatalogContext } from "@/lib/ai/academy-catalog-context";
 import {
   resolveAcademyRecommendation,
@@ -68,6 +83,33 @@ interface SaveLeadPayload {
   timeline?: string;
   projectSummary: string;
   leadScore: "HOT" | "WARM" | "COLD";
+  contactConsent?: boolean;
+  marketingConsent?: boolean;
+}
+
+interface ClientEngagementContext {
+  campaignId?: string;
+  campaignName?: string;
+  entrySource?: string;
+  triggerType?: string;
+  sourceUrl?: string;
+  referrer?: string;
+  mode?: string;
+  visitorKey?: string;
+}
+
+interface OwnedConversation {
+  id: string;
+  sessionId: string;
+  messageCount: number;
+  campaignId: string | null;
+  campaignName: string | null;
+  triggerType: string | null;
+  entrySource: string | null;
+  visitorKey: string | null;
+  engagementMode: string | null;
+  pagePath: string | null;
+  serviceSlug: string | null;
 }
 
 interface SaveDemoRequestPayload {
@@ -88,6 +130,10 @@ const AI_STORAGE_OBJECTS = [
   "AIDemoRequest",
   "AIUsage",
   "AIAbuseEvent",
+  "EngagementCampaign",
+  "EngagementEvent",
+  "CampaignConversion",
+  "VisitorEngagement",
 ] as const;
 
 const OPENAI_RATE_LIMIT_BACKOFF_MS = 60_000;
@@ -120,6 +166,7 @@ class OpenAIProviderError extends Error {
 
 async function callOpenAI(
   messages: Array<{ role: string; content: string }>,
+  maxOutputTokens: number = AI_CONFIG.maxOutputTokens,
 ): Promise<{ content: string; inputTokens: number; outputTokens: number }> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
@@ -141,7 +188,7 @@ async function callOpenAI(
     body: JSON.stringify({
       model: AI_CONFIG.model,
       messages,
-      max_tokens: AI_CONFIG.maxOutputTokens,
+      max_tokens: maxOutputTokens,
       temperature: 0.7,
     }),
   });
@@ -354,27 +401,178 @@ async function getIpDailyCount(
   }
 }
 
-async function getConversationMessageCount(
+function cleanText(value: unknown, max = 300): string {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+function cleanMultiline(value: unknown, max = 2000): string {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+    .trim()
+    .slice(0, max);
+}
+
+function readEngagementContext(value: unknown): ClientEngagementContext {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const raw = value as Record<string, unknown>;
+  return {
+    campaignId: cleanText(raw.campaignId, 64) || undefined,
+    campaignName: cleanText(raw.campaignName, 120) || undefined,
+    entrySource: cleanText(raw.entrySource, 60) || undefined,
+    triggerType: cleanText(raw.triggerType, 40) || undefined,
+    sourceUrl: cleanText(raw.sourceUrl, 300) || undefined,
+    referrer: cleanText(raw.referrer, 300) || undefined,
+    mode: cleanText(raw.mode, 40) || undefined,
+    visitorKey: cleanText(raw.visitorKey, 64) || undefined,
+  };
+}
+
+function safeUrl(value: string | undefined | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim().slice(0, 300);
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      return `${url.origin}${url.pathname}${url.search}`.slice(0, 300);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function getOwnedConversation(
   prisma: PrismaClient | null,
-  conversationId: string,
-): Promise<number> {
-  if (!prisma) return 0;
+  conversationId: string | null,
+  sessionId: string | null,
+): Promise<OwnedConversation | null> {
+  if (!prisma || !conversationId || !sessionId) return null;
   try {
     const conv = await prisma.aIConversation.findUnique({
       where: { id: conversationId },
-      select: { messageCount: true },
+      select: {
+        id: true,
+        sessionId: true,
+        messageCount: true,
+        campaignId: true,
+        campaignName: true,
+        triggerType: true,
+        entrySource: true,
+        visitorKey: true,
+        engagementMode: true,
+        pagePath: true,
+        serviceSlug: true,
+      },
     });
-    return conv?.messageCount ?? 0;
+    // A conversation belongs to the browser session that created it. A
+    // mismatched session must never read or extend someone else's history.
+    if (!conv || conv.sessionId !== sessionId) return null;
+    return conv;
   } catch {
-    return 0;
+    return null;
+  }
+}
+
+async function resolveAttributionCampaign(
+  prisma: PrismaClient | null,
+  campaignId: string | null | undefined,
+): Promise<{ id: string; name: string } | null> {
+  if (!prisma || !campaignId) return null;
+  try {
+    const campaign = await prisma.engagementCampaign.findUnique({
+      where: { id: campaignId },
+      select: { id: true, name: true, status: true },
+    });
+    if (!campaign || campaign.status === "ARCHIVED") return null;
+    return { id: campaign.id, name: campaign.name };
+  } catch {
+    return null;
+  }
+}
+
+async function recordLeadConversion(
+  prisma: PrismaClient | null,
+  data: {
+    campaignId: string | null;
+    leadId: string | null;
+    conversationId: string | null;
+    sessionId: string | null;
+    sourceUrl: string | null;
+    locale: string;
+    visitorKey: string | null;
+  },
+) {
+  if (!prisma || !data.campaignId || !data.leadId) return;
+  const campaign = await resolveAttributionCampaign(prisma, data.campaignId);
+  if (!campaign) return;
+
+  try {
+    await prisma.campaignConversion.upsert({
+      where: {
+        campaignId_leadId_conversionType: {
+          campaignId: campaign.id,
+          leadId: data.leadId,
+          conversionType: "LEAD_SUBMITTED",
+        },
+      },
+      update: {},
+      create: {
+        campaignId: campaign.id,
+        leadId: data.leadId,
+        conversationId: data.conversationId,
+        conversionType: "LEAD_SUBMITTED",
+        sourceUrl: data.sourceUrl,
+        locale: data.locale,
+        verified: true,
+        metadata: { channel: "AI_GROWTH_AGENT" },
+      },
+    });
+  } catch (err) {
+    if (!isAIStorageUnavailableError(err)) {
+      console.error(
+        "[ai-agent] campaign_conversion_save_failed",
+        getErrorMessage(err),
+      );
+    }
+  }
+
+  if (data.leadId && data.sessionId) {
+    try {
+      await prisma.engagementEvent.create({
+        data: {
+          campaignId: campaign.id,
+          eventType: "LEAD_SUBMITTED",
+          sessionId: data.sessionId,
+          visitorKey: data.visitorKey,
+          pagePath: data.sourceUrl,
+          locale: data.locale,
+          metadata: { leadId: data.leadId },
+          dedupeKey: `lead_submitted:${data.leadId}`,
+        },
+      });
+    } catch (err) {
+      if (!isAIStorageUnavailableError(err)) {
+        console.error(
+          "[ai-agent] engagement_lead_event_failed",
+          getErrorMessage(err),
+        );
+      }
+    }
   }
 }
 
 function buildContextMessages(
   history: ChatMessage[],
   summary: string | null,
+  maxHistory = 6,
 ): ChatMessage[] {
-  const maxHistory = 6;
   const recent = history.slice(-maxHistory);
   if (summary && history.length > maxHistory) {
     return [
@@ -392,8 +590,15 @@ export async function POST(request: NextRequest) {
   const ipHash = hashIp(ip);
   const prisma = getPrisma();
 
-  // 1. Check agent enabled
+  // 1. Check agent enabled (environment kill switch + admin feature flag)
   if (!AI_CONFIG.enabled) {
+    await logAbuseEvent(prisma, { ipHash, reason: "AI_AGENT_DISABLED" });
+    return friendlyError(
+      "The AI assistant is temporarily unavailable. Please contact teChia directly.",
+    );
+  }
+  const engagementSettings = await getEngagementSettings(prisma);
+  if (!engagementSettings.growthAgentEnabled) {
     await logAbuseEvent(prisma, { ipHash, reason: "AI_AGENT_DISABLED" });
     return friendlyError(
       "The AI assistant is temporarily unavailable. Please contact teChia directly.",
@@ -426,13 +631,21 @@ export async function POST(request: NextRequest) {
     typeof body.message === "string" ? body.message.trim() : "";
   const sessionId =
     typeof body.sessionId === "string" ? body.sessionId.slice(0, 64) : "";
-  const conversationId =
+  const requestedConversationId =
     typeof body.conversationId === "string"
       ? body.conversationId.slice(0, 64)
       : null;
   const pagePath =
     typeof body.pagePath === "string" ? body.pagePath.slice(0, 256) : "";
+  const pageTitle =
+    typeof body.pageTitle === "string" ? body.pageTitle.slice(0, 200) : "";
   const requestLocale = body.locale === "fr" ? "fr" : "en";
+  const mode = normalizeEngagementMode(body.mode);
+  const requestedServiceSlug =
+    typeof body.serviceSlug === "string" ? body.serviceSlug.slice(0, 80) : "";
+  const clientEngagement = readEngagementContext(body.engagement);
+  const visitorKey =
+    cleanText(body.visitorKey, 64) || clientEngagement.visitorKey || "";
   const activeRecommendation = readRecommendationRef(body.activeRecommendation);
   const leadCaptured = body.leadCaptured === true;
   const history: ChatMessage[] = Array.isArray(body.history)
@@ -497,20 +710,28 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 5. Conversation limit check
-  if (conversationId) {
-    const msgCount = await getConversationMessageCount(prisma, conversationId);
-    if (msgCount >= AI_CONFIG.maxMessagesPerConversation * 2) {
-      await logAbuseEvent(prisma, {
-        ipHash,
-        sessionId,
-        reason: "CONVERSATION_LIMIT_REACHED",
-        metadata: { count: msgCount },
-      });
-      return friendlyError(
-        "This conversation has reached its message limit. Please start a new conversation or contact teChia directly.",
-      );
-    }
+  // 5. Conversation ownership + limit check. A conversation supplied by the
+  // client is only reused when it belongs to this browser session; otherwise a
+  // fresh conversation is started and no history is read from the other one.
+  const ownedConversation = await getOwnedConversation(
+    prisma,
+    requestedConversationId,
+    sessionId,
+  );
+  const conversationId = ownedConversation?.id ?? null;
+  if (
+    ownedConversation &&
+    ownedConversation.messageCount >= AI_CONFIG.maxMessagesPerConversation * 2
+  ) {
+    await logAbuseEvent(prisma, {
+      ipHash,
+      sessionId,
+      reason: "CONVERSATION_LIMIT_REACHED",
+      metadata: { count: ownedConversation.messageCount },
+    });
+    return friendlyError(
+      "This conversation has reached its message limit. Please start a new conversation or contact teChia directly.",
+    );
   }
 
   // 6. Daily token budget check
@@ -527,11 +748,42 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 7. Estimate tokens before calling OpenAI
-  const contextMessages = buildContextMessages(history, null);
-  const academyCatalogContext = await buildAcademyCatalogContext(
-    requestLocale,
-  ).catch(() => "Academy catalog is temporarily unavailable.");
+  // 7. Build grounded, mode-aware context and estimate tokens before calling
+  // OpenAI. Deterministic knowledge resolution happens here; no AI call is made
+  // for page loads, popups or eligibility checks.
+  const modeConfig = ENGAGEMENT_MODE_CONFIG[mode];
+  const maxOutputTokens = Math.min(
+    AI_CONFIG.maxOutputTokens,
+    modeConfig.maxOutputTokens,
+  );
+  const newCampaign = ownedConversation
+    ? null
+    : await resolveAttributionCampaign(prisma, clientEngagement.campaignId);
+  const contextMessages = buildContextMessages(
+    history,
+    null,
+    modeConfig.maxHistory,
+  );
+  const resolvedServiceSlug =
+    resolveServiceKnowledge(requestedServiceSlug)?.slug ??
+    inferServiceSlugFromPath(pagePath);
+  const resolvedService = resolveServiceKnowledge(resolvedServiceSlug);
+  const academyRelated =
+    isAcademyMode(mode) || isAcademyRelatedMessage(userMessage, pagePath);
+  const academyCatalogContext = academyRelated
+    ? await buildAcademyCatalogContext(requestLocale).catch(
+        () => "Academy catalog is temporarily unavailable.",
+      )
+    : "";
+  const serviceKnowledge = buildServiceKnowledgeContext({
+    locale: requestLocale,
+    message: userMessage,
+    pagePath,
+    serviceSlug: resolvedServiceSlug,
+    mode,
+    includeAcademy: academyRelated,
+    maxServices: mode === "CONSULTANT" || mode === "SERVICE_DISCOVERY" ? 3 : 2,
+  });
   const pageContext = pagePath.includes("/courses")
     ? "The visitor is currently on the courses/catalog page. Prioritize course and pack recommendations, include direct course/pack URLs, and guide them toward checkout when they are ready."
     : "";
@@ -539,7 +791,33 @@ export async function POST(request: NextRequest) {
     activeRecommendation,
     leadCaptured,
   );
-  const systemPrompt = `${TECHIA_SYSTEM_PROMPT}\n\n${pageContext}\n\n${recommendationContext}\n\n${academyCatalogContext}`;
+  const entryContext = buildEntryContextInstruction({
+    mode,
+    entrySource: clientEngagement.entrySource,
+    campaignName: ownedConversation?.campaignName ?? newCampaign?.name ?? null,
+    triggerType: ownedConversation?.triggerType ?? clientEngagement.triggerType,
+    pagePath,
+    pageTitle,
+    serviceSlug: resolvedService?.slug ?? null,
+    serviceName: resolvedService
+      ? requestLocale === "fr"
+        ? resolvedService.name.fr
+        : resolvedService.name.en
+      : null,
+    locale: requestLocale,
+  });
+  const modeInstructions = buildModeInstructions(mode, requestLocale);
+  const systemPrompt = [
+    TECHIA_SYSTEM_PROMPT,
+    modeInstructions,
+    entryContext,
+    pageContext,
+    recommendationContext,
+    serviceKnowledge.context,
+    academyCatalogContext,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
   const allMessages = [
     { role: "system", content: systemPrompt },
     ...contextMessages,
@@ -548,7 +826,7 @@ export async function POST(request: NextRequest) {
   const estimatedInputTokens = estimateRequestTokens(
     allMessages as Array<{ role: string; content: string }>,
   );
-  const estimatedTotal = estimatedInputTokens + AI_CONFIG.maxOutputTokens;
+  const estimatedTotal = estimatedInputTokens + maxOutputTokens;
   if (estimatedTotal + dailyTokens > AI_CONFIG.dailyTokenBudget * 1.05) {
     await logAbuseEvent(prisma, {
       ipHash,
@@ -561,12 +839,31 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 8. Get or create conversation
+  // 8. Get or create conversation. Attribution is validated server-side and
+  // only stored on creation; existing conversations keep their first-touch
+  // campaign so later messages cannot rewrite history.
+  const attributionCampaignId =
+    ownedConversation?.campaignId ?? newCampaign?.id ?? null;
   let activeConversationId = conversationId;
   if (!activeConversationId && prisma) {
     try {
       const conv = await prisma.aIConversation.create({
-        data: { sessionId, status: "ACTIVE" },
+        data: {
+          sessionId,
+          status: "ACTIVE",
+          engagementMode: mode,
+          entrySource:
+            clientEngagement.entrySource ??
+            (newCampaign ? "ENGAGEMENT_CAMPAIGN" : mode),
+          campaignId: newCampaign?.id ?? null,
+          campaignName: newCampaign?.name ?? null,
+          triggerType: clientEngagement.triggerType ?? null,
+          visitorKey: visitorKey || null,
+          serviceSlug: resolvedServiceSlug,
+          pagePath: pagePath || null,
+          pageTitle: pageTitle || null,
+          sourcePage: pagePath || null,
+        },
       });
       activeConversationId = conv.id;
     } catch (err) {
@@ -587,7 +884,7 @@ export async function POST(request: NextRequest) {
   let actualOutputTokens = 0;
 
   try {
-    const result = await callOpenAI(allMessages);
+    const result = await callOpenAI(allMessages, maxOutputTokens);
     assistantMessage = result.content;
     if (result.inputTokens > 0) actualInputTokens = result.inputTokens;
     actualOutputTokens = result.outputTokens;
@@ -693,6 +990,8 @@ export async function POST(request: NextRequest) {
           totalTokens,
           estimatedCost: cost,
           requestType: "PUBLIC_AGENT",
+          engagementMode: mode,
+          campaignId: attributionCampaignId,
         },
       });
     } catch (err) {
@@ -747,25 +1046,114 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    const submittedEmail = cleanText(data.email, 160).toLowerCase();
+    if (
+      submittedEmail &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(submittedEmail)
+    ) {
+      return NextResponse.json(
+        { error: "Please enter a valid email address." },
+        { status: 400 },
+      );
+    }
+
+    const sessionId = cleanText(body?.sessionId, 64);
+    const requestedConversationId = cleanText(body?.conversationId, 64);
+    const ownedConversation = await getOwnedConversation(
+      prisma,
+      requestedConversationId || null,
+      sessionId || null,
+    );
+    const conversationId = ownedConversation?.id ?? null;
+    const clientEngagement = readEngagementContext(body?.engagement);
+    const clientCampaign = ownedConversation
+      ? null
+      : await resolveAttributionCampaign(prisma, clientEngagement.campaignId);
+
+    const attribution = {
+      campaignId: ownedConversation?.campaignId ?? clientCampaign?.id ?? null,
+      campaignName:
+        ownedConversation?.campaignName ?? clientCampaign?.name ?? null,
+      triggerType: ownedConversation?.triggerType ?? clientEngagement.triggerType ?? null,
+      entryPoint: ownedConversation?.entrySource ?? clientEngagement.entrySource ?? null,
+      visitorKey: ownedConversation?.visitorKey ?? clientEngagement.visitorKey ?? null,
+      engagementMode: normalizeEngagementMode(
+        ownedConversation?.engagementMode ?? body?.mode,
+      ),
+      sourceUrl:
+        safeUrl(ownedConversation?.pagePath) ??
+        safeUrl(clientEngagement.sourceUrl) ??
+        null,
+    };
+
+    // Conversation text improves the score but is read only from a
+    // conversation that belongs to this session.
+    let conversationMessages: string[] = [];
+    if (prisma && conversationId) {
+      try {
+        const rows = await prisma.aIMessage.findMany({
+          where: { conversationId, role: "user" },
+          orderBy: { createdAt: "desc" },
+          take: 8,
+          select: { content: true },
+        });
+        conversationMessages = rows.map((row) => row.content).reverse();
+      } catch {
+        conversationMessages = [];
+      }
+    }
+
+    const serviceInterest = cleanText(data.serviceInterest, 160) || "General";
+    // The client score is validated for shape but never trusted: the stored
+    // score is recomputed from validated fields and stored evidence.
+    const scoring = scoreLead({
+      name: cleanText(data.name, 120),
+      email: submittedEmail,
+      phone: cleanText(data.phone, 40),
+      companyName: cleanText(data.companyName, 160),
+      industry: cleanText(data.industry, 120),
+      serviceInterest,
+      budgetRange: cleanText(data.budgetRange, 80),
+      timeline: cleanText(data.timeline, 80),
+      projectSummary: cleanMultiline(data.projectSummary, 2000),
+      messages: conversationMessages,
+      isCoursePurchase:
+        /^course purchase/i.test(serviceInterest) || Boolean(recommendationRef),
+    });
+
     let leadId: string | null = null;
     if (prisma) {
       try {
         const lead = await prisma.aILead.create({
           data: {
-            name: data.name || null,
-            email: data.email || null,
-            phone: data.phone || null,
-            companyName: data.companyName || null,
-            industry: data.industry || null,
-            serviceInterest: data.serviceInterest,
-            budgetRange: data.budgetRange || null,
-            timeline: data.timeline || null,
-            projectSummary: data.projectSummary,
-            leadScore: data.leadScore,
-            conversationId:
-              typeof body?.conversationId === "string"
-                ? body.conversationId
-                : null,
+            name: cleanText(data.name, 120) || null,
+            email: submittedEmail || null,
+            phone: cleanText(data.phone, 40) || null,
+            companyName: cleanText(data.companyName, 160) || null,
+            industry: cleanText(data.industry, 120) || null,
+            serviceInterest,
+            budgetRange: cleanText(data.budgetRange, 80) || null,
+            timeline: cleanText(data.timeline, 80) || null,
+            projectSummary:
+              cleanMultiline(data.projectSummary, 2000) ||
+              "AI Growth Agent enquiry",
+            leadScore: scoring.score,
+            leadScoreEvidence: {
+              points: scoring.points,
+              signals: scoring.evidence,
+            } as import("@prisma/client").Prisma.InputJsonValue,
+            conversationId,
+            campaignId: attribution.campaignId,
+            campaignName: attribution.campaignName,
+            entryPoint: attribution.entryPoint,
+            triggerType: attribution.triggerType,
+            sourceUrl: attribution.sourceUrl,
+            referrer: safeUrl(clientEngagement.referrer),
+            visitorLocale: requestLocale,
+            engagementMode: attribution.engagementMode,
+            visitorKey: attribution.visitorKey,
+            contactConsent: data.contactConsent !== false,
+            marketingConsent: data.marketingConsent === true,
           },
         });
         leadId = lead.id;
@@ -782,6 +1170,16 @@ export async function PUT(request: NextRequest) {
       }
     }
 
+    await recordLeadConversion(prisma, {
+      campaignId: attribution.campaignId,
+      leadId,
+      conversationId,
+      sessionId: ownedConversation?.sessionId ?? (sessionId || null),
+      sourceUrl: attribution.sourceUrl,
+      locale: requestLocale,
+      visitorKey: attribution.visitorKey,
+    });
+
     // Validate the chosen course/pack against the live catalog before the
     // client redirects, so a stale or manipulated slug can never send the
     // visitor to an invalid checkout.
@@ -797,24 +1195,25 @@ export async function PUT(request: NextRequest) {
       return null;
     });
 
-    // Notify admin for HOT/WARM leads
-    if (data.leadScore === "HOT" || data.leadScore === "WARM") {
+    // Notify admin only for leads the deterministic score ranks HOT/WARM.
+    if (scoring.score === "HOT" || scoring.score === "WARM") {
       notifyAdminOfAILead({
-        name: data.name,
-        email: data.email,
-        phone: data.phone,
-        companyName: data.companyName,
-        serviceInterest: data.serviceInterest,
-        leadScore: data.leadScore,
-        budgetRange: data.budgetRange,
-        timeline: data.timeline,
-        projectSummary: data.projectSummary,
+        name: cleanText(data.name, 120) || undefined,
+        email: submittedEmail || undefined,
+        phone: cleanText(data.phone, 40) || undefined,
+        companyName: cleanText(data.companyName, 160) || undefined,
+        serviceInterest,
+        leadScore: scoring.score,
+        budgetRange: cleanText(data.budgetRange, 80) || undefined,
+        timeline: cleanText(data.timeline, 80) || undefined,
+        projectSummary: cleanMultiline(data.projectSummary, 2000),
       }).catch(() => {});
     }
 
     return NextResponse.json({
       ok: true,
       leadId,
+      leadScore: scoring.score,
       recommendation: checkoutRecommendation,
     });
   }
@@ -825,25 +1224,29 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "Missing demo type" }, { status: 400 });
     }
 
+    const demoSessionId = cleanText(body?.sessionId, 64);
+    const demoConversation = await getOwnedConversation(
+      prisma,
+      cleanText(body?.conversationId, 64) || null,
+      demoSessionId || null,
+    );
+
     let demoId: string | null = null;
     if (prisma) {
       try {
         const demo = await prisma.aIDemoRequest.create({
           data: {
-            demoType: data.demoType,
-            name: data.name || null,
-            email: data.email || null,
-            phone: data.phone || null,
-            companyName: data.companyName || null,
+            demoType: cleanText(data.demoType, 120),
+            name: cleanText(data.name, 120) || null,
+            email: cleanText(data.email, 160) || null,
+            phone: cleanText(data.phone, 40) || null,
+            companyName: cleanText(data.companyName, 160) || null,
             preferredDate: data.preferredDate
               ? new Date(data.preferredDate)
               : null,
-            preferredContactMethod: data.preferredContactMethod || null,
-            notes: data.notes || null,
-            conversationId:
-              typeof body?.conversationId === "string"
-                ? body.conversationId
-                : null,
+            preferredContactMethod: cleanText(data.preferredContactMethod, 40) || null,
+            notes: cleanMultiline(data.notes, 2000) || null,
+            conversationId: demoConversation?.id ?? null,
           },
         });
         demoId = demo.id;

@@ -1208,26 +1208,38 @@ model PortalNotification {
 }
 
 model AIConversation {
-  id           String      @id @default(cuid())
-  sessionId    String
-  userId       String?
-  visitorName  String?
-  visitorEmail String?
-  visitorPhone String?
-  sourcePage   String?
-  status       String      @default("ACTIVE")
-  messageCount Int         @default(0)
-  totalTokens  Int         @default(0)
-  summary      String?
-  messages     AIMessage[]
-  usageRecords AIUsage[]
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  id             String      @id @default(cuid())
+  sessionId      String
+  userId         String?
+  visitorName    String?
+  visitorEmail   String?
+  visitorPhone   String?
+  sourcePage     String?
+  engagementMode String?
+  entrySource    String?
+  campaignId     String?
+  campaignName   String?
+  triggerType    String?
+  visitorKey     String?
+  serviceSlug    String?
+  pagePath       String?
+  pageTitle      String?
+  status         String      @default("ACTIVE")
+  messageCount   Int         @default(0)
+  totalTokens    Int         @default(0)
+  summary        String?
+  messages       AIMessage[]
+  usageRecords   AIUsage[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   @@index([sessionId])
   @@index([userId])
   @@index([status])
   @@index([createdAt])
+  @@index([engagementMode])
+  @@index([campaignId])
+  @@index([visitorKey])
 }
 
 model AIMessage {
@@ -1244,28 +1256,43 @@ model AIMessage {
 }
 
 model AILead {
-  id              String   @id @default(cuid())
-  name            String?
-  email           String?
-  phone           String?
-  companyName     String?
-  industry        String?
-  serviceInterest String
-  budgetRange     String?
-  timeline        String?
-  projectSummary  String
-  leadScore       String
-  status          String   @default("NEW")
-  source          String   @default("AI_AGENT")
-  conversationId  String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id               String   @id @default(cuid())
+  name             String?
+  email            String?
+  phone            String?
+  companyName      String?
+  industry         String?
+  serviceInterest  String
+  budgetRange      String?
+  timeline         String?
+  projectSummary   String
+  leadScore        String
+  leadScoreEvidence Json?
+  status           String   @default("NEW")
+  source           String   @default("AI_AGENT")
+  conversationId   String?
+  campaignId       String?
+  campaignName     String?
+  entryPoint       String?
+  triggerType      String?
+  sourceUrl        String?
+  referrer         String?
+  visitorLocale    String?
+  engagementMode   String?
+  visitorKey       String?
+  contactConsent   Boolean  @default(true)
+  marketingConsent Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@index([leadScore])
   @@index([status])
   @@index([source])
   @@index([createdAt])
   @@index([serviceInterest])
+  @@index([campaignId])
+  @@index([conversationId])
+  @@index([visitorLocale])
 }
 
 model AIDemoRequest {
@@ -1308,6 +1335,8 @@ model AIUsage {
   providerOutcome String?
   reconciliationRequired Boolean @default(false)
   requestType    String          @default("PUBLIC_AGENT")
+  engagementMode String?
+  campaignId     String?
   createdAt      DateTime        @default(now())
   reconciliationTasks EditorialUsageReconciliation[]
 
@@ -1317,6 +1346,8 @@ model AIUsage {
   @@index([conversationId])
   @@index([createdAt])
   @@index([requestType])
+  @@index([engagementMode])
+  @@index([campaignId])
 }
 
 model EditorialUsageReconciliation {
@@ -1356,6 +1387,145 @@ model AIAbuseEvent {
   @@index([sessionId])
   @@index([reason])
   @@index([createdAt])
+}
+
+// ─── Website Smart Engagement Engine ─────────────────────────────────────────
+// Fully additive. Campaigns default to DRAFT so nothing appears on the public
+// site until an administrator explicitly activates it.
+
+model EngagementSetting {
+  id                     String   @id @default("default")
+  growthAgentEnabled     Boolean  @default(true)
+  welcomeEnabled         Boolean  @default(true)
+  exitIntentEnabled      Boolean  @default(true)
+  contextualPromptsEnabled Boolean @default(true)
+  activeDirectivesEnabled Boolean @default(true)
+  updatedById            String?
+  updatedAt              DateTime @updatedAt
+  createdAt              DateTime @default(now())
+}
+
+model EngagementCampaign {
+  id                   String    @id @default(cuid())
+  name                 String
+  interactionType      String    @default("WELCOME")
+  headlineEn           String
+  headlineFr           String?
+  descriptionEn        String?   @db.Text
+  descriptionFr        String?   @db.Text
+  triggerType          String    @default("DELAY")
+  triggerConfig        Json?
+  pageIncludePatterns  Json?
+  pageExcludePatterns  Json?
+  deviceTargeting      Json?
+  localeTargeting      Json?
+  visitorTargeting     String    @default("ALL")
+  delaySeconds         Int       @default(5)
+  scrollThreshold      Int       @default(0)
+  minPagesViewed       Int       @default(0)
+  timeOnPageSeconds    Int       @default(0)
+  frequencyDays        Int       @default(7)
+  maxPerSession        Int       @default(1)
+  startAt              DateTime?
+  endAt                DateTime?
+  priority             Int       @default(50)
+  status               String    @default("DRAFT")
+  ctaLabelEn           String?
+  ctaLabelFr           String?
+  ctaAction            String    @default("NONE")
+  ctaHref              String?
+  chatMode             String?
+  questionFlow         Json?
+  createdById          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  events               EngagementEvent[]
+  responses            EngagementResponse[]
+  conversions          CampaignConversion[]
+
+  @@index([status, priority])
+  @@index([interactionType, status])
+  @@index([startAt, endAt])
+}
+
+model EngagementEvent {
+  id         String              @id @default(cuid())
+  campaignId String?
+  campaign   EngagementCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  eventType  String
+  sessionId  String
+  visitorKey String?
+  pagePath   String?
+  locale     String?
+  device     String?
+  metadata   Json?
+  dedupeKey  String?             @unique
+  createdAt  DateTime            @default(now())
+
+  @@index([campaignId, eventType, createdAt])
+  @@index([visitorKey, eventType, createdAt])
+  @@index([sessionId])
+  @@index([eventType, createdAt])
+  @@index([createdAt])
+}
+
+model VisitorEngagement {
+  id                   String    @id @default(cuid())
+  visitorKey           String    @unique
+  sessionId            String?
+  locale               String?
+  device               String?
+  firstPath            String?
+  lastPath             String?
+  visitCount           Int       @default(1)
+  impressions          Int       @default(0)
+  dismissals           Int       @default(0)
+  conversationsStarted Int       @default(0)
+  formsSubmitted       Int       @default(0)
+  firstSeenAt          DateTime  @default(now())
+  lastSeenAt           DateTime  @default(now())
+  lastEngagedAt        DateTime?
+
+  @@index([lastSeenAt])
+  @@index([sessionId])
+}
+
+model EngagementResponse {
+  id             String              @id @default(cuid())
+  campaignId     String
+  campaign       EngagementCampaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  sessionId      String
+  visitorKey     String?
+  conversationId String?
+  pagePath       String?
+  locale         String?
+  answers        Json
+  completed      Boolean             @default(true)
+  createdAt      DateTime            @default(now())
+
+  @@index([campaignId, createdAt])
+  @@index([visitorKey])
+  @@index([conversationId])
+  @@index([sessionId])
+}
+
+model CampaignConversion {
+  id             String              @id @default(cuid())
+  campaignId     String
+  campaign       EngagementCampaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  leadId         String?
+  conversationId String?
+  conversionType String
+  sourceUrl      String?
+  locale         String?
+  verified       Boolean             @default(true)
+  metadata       Json?
+  createdAt      DateTime            @default(now())
+
+  @@unique([campaignId, leadId, conversionType])
+  @@index([campaignId, createdAt])
+  @@index([conversionType, createdAt])
+  @@index([leadId])
 }
 
 // ─── SME Outreach Engine ──────────────────────────────────────────────────────

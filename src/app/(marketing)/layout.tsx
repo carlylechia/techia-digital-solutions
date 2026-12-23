@@ -5,6 +5,7 @@ import { Footer } from "@/components/site/footer";
 import { GradientOrb } from "@/components/site/gradient-orb";
 import { Navbar } from "@/components/site/navbar";
 import { AIChatWidget } from "@/components/ai/AIChatWidget";
+import { EngagementCoordinator } from "@/components/engagement/EngagementCoordinator";
 import { PublicScrollEffects } from "@/components/site/public-scroll-effects";
 import { Analytics } from "@/components/analytics/analytics";
 
@@ -22,6 +23,7 @@ export default function MarketingLayout({ children }: { children: ReactNode }) {
       {children}
       <Footer />
       <AIChatWidget />
+      <EngagementCoordinator />
     </div>
   );
 }
