@@ -23,7 +23,7 @@ export function Navbar() {
           theme="auto"
           priority
           interactive
-          className="marketing-navbar-logo"
+          className="marketing-navbar-logo site-header-logo"
         />
 
         <div className="hidden min-w-0 lg:block">

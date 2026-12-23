@@ -125,6 +125,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             size="lg"
             theme="auto"
             interactive
+            className="footer-brand-logo"
           />
           <p className="mt-5 max-w-md text-sm leading-7 text-muted">
             {dict.ui.footerDescription}

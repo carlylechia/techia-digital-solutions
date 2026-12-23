@@ -14,7 +14,7 @@ export function createMarketingMetadata({
   title,
   description,
   path = "",
-  image = "/og/og-default.svg",
+  image = "/og/og-default.png",
   noIndex = false
 }: SeoInput): Metadata {
   const cleanPath = path ? `/${path.replace(/^\//, "")}` : "";

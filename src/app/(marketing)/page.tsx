@@ -132,7 +132,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/og/og-default.svg",
+        url: "/og/og-default.png",
         width: 1200,
         height: 630,
         alt: `${siteConfig.name} preview`,
@@ -143,7 +143,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "teChia Digital Solutions | Digitalize. Simplify. Grow.",
     description: "Smart digital solutions for businesses ready to grow.",
-    images: ["/og/og-default.svg"],
+    images: ["/og/og-default.png"],
   },
 };
 

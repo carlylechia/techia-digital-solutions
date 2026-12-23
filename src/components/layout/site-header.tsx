@@ -444,6 +444,7 @@ export function SiteHeader({
           theme="auto"
           priority
           interactive
+          className="site-header-logo"
         />
 
         <div className="hidden min-w-0 justify-center lg:flex">
@@ -471,16 +472,20 @@ export function SiteHeader({
           </Link>
         </div>
 
-        <button
-          type="button"
-          className="icon-button justify-self-end lg:hidden"
-          aria-label={dict.ui.openMenu}
-          aria-controls="locale-mobile-nav"
-          aria-expanded={open}
-          onClick={() => setOpen(true)}
-        >
-          <Menu className="size-5" />
-        </button>
+        <div className="site-mobile-controls flex items-center justify-end lg:hidden">
+          <LanguageSwitcher locale={locale} />
+          <ThemeToggle locale={locale} />
+          <button
+            type="button"
+            className="icon-button site-menu-button"
+            aria-label={dict.ui.openMenu}
+            aria-controls="locale-mobile-nav"
+            aria-expanded={open}
+            onClick={() => setOpen(true)}
+          >
+            <Menu className="size-5" />
+          </button>
+        </div>
       </nav>
       {open ? (
         <div
@@ -503,6 +508,7 @@ export function SiteHeader({
                 size="sm"
                 theme="dark"
                 interactive
+                className="mobile-menu-logo"
               />
               <button
                 type="button"
@@ -538,12 +544,15 @@ export function SiteHeader({
                 {dict.nav.startProject}
               </Link>
             </div>
-            <div className="header-action-cluster mt-auto flex flex-wrap items-center justify-between gap-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-6">
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-6">
               <div className="flex items-center gap-3">
-                <LanguageSwitcher locale={locale} />
+                <LanguageSwitcher
+                  locale={locale}
+                  className="language-switch--inverted"
+                />
                 <ThemeToggle
                   locale={locale}
-                  className="border-white/10 bg-white/[0.06] text-white"
+                  className="theme-switch--inverted"
                 />
               </div>
             </div>

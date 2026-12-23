@@ -62,7 +62,7 @@ export function buildArticleMetadata(locale: Locale, post: PublicPost): Metadata
   const canonical = articleCanonicalUrl(blogLocale, post);
   const description = fitDescription(post.seoDescription?.trim() || post.excerpt);
   const title = fitTitle(post.seoTitle?.trim() || post.title);
-  const image = post.ogImageUrl || post.featuredImageUrl || "/og/og-default.svg";
+  const image = post.ogImageUrl || post.featuredImageUrl || "/og/og-default.png";
   const translations = post.translationGroup?.posts.length
     ? post.translationGroup.posts
     : [{ locale: blogLocale, slug: post.slug }];

@@ -11,33 +11,33 @@ const iconBasePath = `${logoPackBasePath}/Favicons_App_Icons`;
 export const logoAssets = {
   primary: {
     src: `${svgBasePath}/01-primary-logo-symbol-wordmark.svg`,
-    width: 2000,
-    height: 700
+    width: 1350,
+    height: 452
   },
   horizontal: {
     src: `${svgBasePath}/02-horizontal-logo.svg`,
-    width: 1400,
-    height: 460
+    width: 880,
+    height: 256
   },
   stacked: {
     src: `${svgBasePath}/03-stacked-logo.svg`,
-    width: 1024,
-    height: 920
+    width: 560,
+    height: 636
   },
   icon: {
     src: `${svgBasePath}/04-icon-only-nexus-mark.svg`,
-    width: 1024,
-    height: 1024
+    width: 634,
+    height: 752
   },
   monochromeBlack: {
     src: `${svgBasePath}/05-monochrome-black-logo.svg`,
-    width: 1400,
-    height: 460
+    width: 880,
+    height: 256
   },
   monochromeWhite: {
     src: `${svgBasePath}/06-monochrome-white-logo-transparent.svg`,
-    width: 1400,
-    height: 460
+    width: 880,
+    height: 256
   },
   dark: {
     src: `${svgBasePath}/07-dark-background-logo.svg`,
@@ -57,13 +57,13 @@ export const logoIconThemeAssets = {
   light: logoAssets.icon,
   dark: {
     src: `${svgBasePath}/04c-icon-only-white.svg`,
-    width: 1024,
-    height: 1024
+    width: 634,
+    height: 752
   },
   black: {
     src: `${svgBasePath}/04b-icon-only-black.svg`,
-    width: 1024,
-    height: 1024
+    width: 634,
+    height: 752
   }
 } as const satisfies Record<string, BrandAsset>;
 

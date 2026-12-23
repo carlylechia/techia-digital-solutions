@@ -1,23 +1,37 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Globe2 } from "lucide-react";
 import { useTransition } from "react";
 import { getDictionary, type Locale, locales } from "@/content/site";
+import { persistLocalePreference } from "@/lib/locale-preference";
+import { cn } from "@/lib/utils";
 
-export function LanguageSwitcher({ locale }: { locale: Locale }) {
+const languageNames: Record<Locale, string> = {
+  en: "English",
+  fr: "Français",
+};
+
+export function LanguageSwitcher({
+  locale,
+  className,
+}: {
+  locale: Locale;
+  className?: string;
+}) {
   const dict = getDictionary(locale);
   const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
 
   function switchLocale(nextLocale: Locale) {
-    document.cookie = `techia-locale=${nextLocale}; path=/; max-age=31536000; SameSite=Lax`;
-    window.localStorage.setItem("techia-locale", nextLocale);
-    window.dispatchEvent(new CustomEvent("techia:analytics", { detail: { name: "language_selected", params: { locale: nextLocale } } }));
+    if (nextLocale === locale) return;
+    persistLocalePreference(nextLocale, "switcher");
     const blogPrefix = `/${locale}/blog`;
     if (pathname === blogPrefix || pathname.startsWith(`${blogPrefix}/`)) {
-      const localizedPath = pathname.replace(blogPrefix, `/${nextLocale}/blog`);
+      const localizedPath = pathname.replace(
+        blogPrefix,
+        `/${nextLocale}/blog`,
+      );
       startTransition(() => router.push(localizedPath));
       return;
     }
@@ -27,17 +41,29 @@ export function LanguageSwitcher({ locale }: { locale: Locale }) {
   }
 
   return (
-    <label className="language-switcher" aria-label={dict.ui.languageSwitcher}>
-      <Globe2 className="size-4" />
-      <select
-        value={locale}
-        disabled={isPending}
-        onChange={(event) => switchLocale(event.target.value as Locale)}
-      >
-        {locales.map((item) => (
-          <option key={item} value={item}>{item.toUpperCase()}</option>
-        ))}
-      </select>
-    </label>
+    <div
+      className={cn("language-switch", className)}
+      role="group"
+      aria-label={dict.ui.languageSwitcher}
+      data-locale={locale}
+      data-pending={isPending || undefined}
+    >
+      <span className="language-switch-thumb" aria-hidden="true" />
+      {locales.map((item) => (
+        <button
+          key={item}
+          type="button"
+          className="language-switch-option"
+          data-active={locale === item || undefined}
+          aria-pressed={locale === item}
+          aria-label={languageNames[item]}
+          title={languageNames[item]}
+          disabled={isPending}
+          onClick={() => switchLocale(item)}
+        >
+          {item.toUpperCase()}
+        </button>
+      ))}
+    </div>
   );
 }

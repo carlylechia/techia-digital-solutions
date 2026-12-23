@@ -1,14 +1,18 @@
 "use client";
 
-import { Globe2 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { cn } from "@/lib/utils";
 
 type Locale = "en" | "fr";
 
+const languageNames: Record<Locale, string> = {
+  en: "English",
+  fr: "Français",
+};
+
 export function LanguageToggle({
   className,
-  tone = "default"
+  tone = "default",
 }: {
   className?: string;
   tone?: "default" | "inverted";
@@ -25,6 +29,7 @@ export function LanguageToggle({
   }, [locale]);
 
   function handleChange(nextLocale: Locale) {
+    if (nextLocale === locale) return;
     startTransition(() => {
       setLocale(nextLocale);
       document.documentElement.lang = nextLocale;
@@ -34,32 +39,33 @@ export function LanguageToggle({
   }
 
   return (
-    <div className={cn("language-switcher gap-2", className)} role="group" aria-label="Language selector">
-      <Globe2 className="size-4" />
-      <div className="flex items-center gap-1">
-        {(["en", "fr"] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={cn(
-              "rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.2em]",
-              locale === item
-                ? tone === "inverted"
-                  ? "bg-white/12 text-white"
-                  : "bg-surface-strong text-foreground"
-                : tone === "inverted"
-                  ? "text-slate-300"
-                  : "text-muted"
-            )}
-            aria-pressed={locale === item}
-            aria-label={item === "en" ? "Switch interface language to English" : "Switch interface language to French"}
-            disabled={isPending}
-            onClick={() => handleChange(item)}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
+    <div
+      className={cn(
+        "language-switch",
+        tone === "inverted" && "language-switch--inverted",
+        className,
+      )}
+      role="group"
+      aria-label="Language selector"
+      data-locale={locale}
+      data-pending={isPending || undefined}
+    >
+      <span className="language-switch-thumb" aria-hidden="true" />
+      {(["en", "fr"] as const).map((item) => (
+        <button
+          key={item}
+          type="button"
+          className="language-switch-option"
+          data-active={locale === item || undefined}
+          aria-pressed={locale === item}
+          aria-label={`Switch interface language to ${languageNames[item]}`}
+          title={languageNames[item]}
+          disabled={isPending}
+          onClick={() => handleChange(item)}
+        >
+          {item.toUpperCase()}
+        </button>
+      ))}
     </div>
   );
 }

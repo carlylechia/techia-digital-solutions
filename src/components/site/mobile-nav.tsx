@@ -151,14 +151,11 @@ export function MobileNav({
                     </Link>
 
                     <div className="mt-auto flex flex-wrap items-center gap-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-6">
-                      <div className="header-action-cluster w-fit">
-                        <LanguageToggle
-                          className="bg-white/[0.06] text-white"
-                          tone="inverted"
-                        />
+                      <div className="w-fit">
+                        <LanguageToggle tone="inverted" />
                         <ThemeToggle
-                          className="border-white/10 bg-white/[0.06] text-white"
                           label="Toggle theme"
+                          className="theme-switch--inverted"
                         />
                       </div>
                     </div>

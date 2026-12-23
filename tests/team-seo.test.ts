@@ -309,7 +309,7 @@ describe("team metadata", () => {
       images?: Array<{ url: string; alt?: string }>;
     };
     expect(openGraph.type).toBe("profile");
-    expect(openGraph.images?.[0]?.url).toBe("/og/og-default.svg");
+    expect(openGraph.images?.[0]?.url).toBe("/og/og-default.png");
 
     const overridden = buildTeamMemberMetadata("fr", {
       slug: "amina-nkeng",

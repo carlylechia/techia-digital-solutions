@@ -81,7 +81,7 @@ export function Footer() {
 
       <div className="container grid gap-10 py-16 lg:grid-cols-[1.2fr_2fr]">
         <div>
-          <Logo variant="horizontal" size="lg" theme="dark" interactive />
+          <Logo variant="horizontal" size="lg" theme="dark" interactive className="footer-brand-logo" />
           <p className="mt-5 max-w-md text-sm leading-7 text-slate-300">
             teChia Digital Solutions helps businesses grow through social media
             management, digital marketing, branding, premium websites, SEO,
