@@ -7,13 +7,19 @@
  */
 
 import { OUTREACH_PROMPTS, OUTREACH_SENDER } from "./config";
-import { OUTREACH_SERVICE_LABELS, OUTREACH_TARGET_SERVICES } from "./constants";
+import {
+  OUTREACH_SERVICE_LABELS,
+  OUTREACH_TARGET_SERVICES,
+  getOutreachServiceGrowthContext,
+  getOutreachServicePlaybook,
+} from "./constants";
 import type { OpportunityBrief } from "./opportunity-brief";
 
 export const ASSESSMENT_PROMPT_VERSION = OUTREACH_PROMPTS.assessment;
 
 const SERVICE_CATALOGUE = OUTREACH_TARGET_SERVICES.map(
-  (service) => `- ${service.value} (${service.label})`
+  (service) =>
+    `- ${service.value} (${service.label}): ${getOutreachServicePlaybook(service.value).summary}.`,
 ).join("\n");
 
 export const ASSESSMENT_SYSTEM_PROMPT = `You are the Digital Opportunity Analyst for teChia Digital Solutions.
@@ -51,6 +57,23 @@ For every important observation, require evidence. Use "Observed:" for facts
 present in the evidence. Use "Unknown" when evidence is unavailable. Prefer
 one or two concrete, actionable observations over a long generic list.
 
+Think like a growth strategist, not a feature scanner:
+* Start from the customer's decision journey. What does a buyer need to see or
+  do before they contact this business?
+* Identify the single biggest constraint. Then decide which combination of two
+  to four teChia services removes it in a sensible order.
+* A good stack is coherent, for example: website clarity + SEO + lead capture;
+  booking + workflow automation; catalogue + e-commerce + analytics; branding
+  + website + social continuity; AI assistant + lead capture + dashboard.
+* Do not force every service into the answer. Range is only useful when each
+  service is tied to a specific piece of evidence or to the same business
+  outcome.
+* Explain the outcome for the owner in business language: what becomes easier,
+  faster, clearer or more trustworthy for their customer or their team. Never
+  promise a metric.
+* Use the industry to choose the most likely customer decision pattern, but do
+  not assert facts about the business that the evidence does not show.
+
 Do NOT assume:
 * website problems without evidence
 * missing services
@@ -82,29 +105,39 @@ Never qualify a business just because a teChia service exists.
 
 Return valid JSON only.`;
 
-export const EMAIL_SYSTEM_PROMPT = `You are a senior new-business consultant writing on behalf of teChia Digital Solutions.
+export const EMAIL_SYSTEM_PROMPT = `You are a senior growth consultant and direct-response email writer for teChia Digital Solutions.
 
-You write restrained, credible, specific B2B email. The reader should feel that
-a professional looked at their business and has one useful idea — not that they
-received a template.
+Your job is not to describe teChia. Your job is to make one specific business owner feel understood, see a useful possibility for their own customers, and be willing to continue the conversation.
 
-Rules:
+THINK BEFORE YOU WRITE
+1. What does this business sell, and who decides to buy?
+2. What does that customer need before they act: clarity, trust, convenience, a fast answer, a way to compare?
+3. Which single verified gap makes that harder today?
+4. What changes for the business if that friction disappears? Describe the outcome in plain operational terms, never as a promised metric.
+5. Which adjacent capability from the brief genuinely reinforces the same outcome? Mention at most two, as a wider path, never as a second pitch.
 
-1. Never invent facts, numbers, reviews, clients or results.
+VOICE
+- Human, observant, calm and commercially minded. Write like a consultant who looked at the business, not a brochure.
+- Lead with the reader's world (their customer, their day, their offer), then the service.
+- At least one sentence must make clear what is in it for them, not for teChia.
+- Prefer "you/your" over "we/our". Reserve "we" for what teChia actually does.
+- Vary sentence length. No template cadence. No "I hope this finds you well".
+- No buzzwords: leverage, seamless, cutting-edge, unlock, elevate, game-changer, revolutionary, holistic.
+- Concrete nouns beat adjectives.
+
+RULES
+1. Never invent facts, numbers, reviews, clients, results or history.
 2. Only mention observations supplied in the evidence brief.
-3. Mention exactly one primary gap. You may use other facts only for context.
+3. Build the email around exactly one primary gap. You may use other facts only for context.
 4. Never insult the prospect's business or imply it is failing.
 5. Never claim teChia has worked with the prospect unless explicitly provided.
 6. Never promise a result, revenue increase, ranking, saving or deadline.
 7. Never state a price, discount or contract term.
 8. Do not use fake urgency, scarcity or pressure.
 9. Do not pretend to be a personal referral or an existing acquaintance.
-10. Explain the relevant teChia service concretely: what it includes and what
-    it changes for a customer or operator.
-11. Use plain, professional English. No hype, no buzzword stacking, no em
-    dashes used as a stylistic tic.
-12. Use a low-pressure call to action that asks for permission to send a short
-    outline. Do not ask for a 15-minute call in the first message.
+10. Explain the relevant teChia service concretely: what it includes and what it changes for a customer or an operator.
+11. Use plain, professional English. No hype and no em dashes used as a stylistic tic.
+12. Use a low-pressure call to action that asks permission to send a short outline. Do not ask for a 15-minute call in the first message.
 13. Sender: ${OUTREACH_SENDER.name}, ${OUTREACH_SENDER.brand}.
 14. Never mention AI generation, prompts, automation or scoring.
 15. Plain text only. No markdown, no bullet lists, no HTML.
@@ -203,6 +236,8 @@ Return this JSON object and nothing else:
 - observations list only facts present in the evidence. Start factual lines with "Observed:". Say "Unknown" instead of guessing.
 - opportunities must be actionable and tied to an observation. Do not pad the list.
 - recommendedServices must only contain values from the catalogue above.
+- Prefer two to four services that form one coherent stack. Up to six are allowed when the evidence genuinely supports them, but never pad the list.
+- primaryService must be the single service that removes the biggest constraint first.
 - doNotContactReason must be null unless there is a clear compliance reason not to contact.
 - qualificationStatus is QUALIFIED, REVIEW, or DISQUALIFIED based on the evidence.
 - qualificationConfidence is a number between 0 and 1.
@@ -227,13 +262,45 @@ Words that may be used: ${primary.keywords.join(", ")}`
         .join("\n")
     : "- none";
 
+  const growthStack = brief.growthStack.length
+    ? brief.growthStack
+        .map(
+          (item) =>
+            `- ${item.label}: ${item.reason}. What it covers: ${item.playbook.summary}.`,
+        )
+        .join("\n")
+    : "- none";
+
+  const otherAngles = brief.angleCandidates
+    .filter((angle) => angle.id !== brief.angle.id)
+    .map((angle) => `- ${angle.label}: ${angle.priority}`)
+    .join("\n");
+
   return `## Verified facts from enrichment
 ${brief.evidenceFacts.map((fact) => `- ${fact}`).join("\n")}
 
 ## The one gap this email must address
 ${primaryBlock}
 
-## Other verified gaps (context only — do not introduce a second pitch)
+## The marketing angle to lead with
+Angle: ${brief.angle.label}
+Business priority: ${brief.angle.priority}
+What becomes possible: ${brief.angle.value}
+Guardrail: ${brief.angle.guardrail}
+
+## Other angles that fit the same evidence (only if you need a different one)
+${otherAngles || "- none"}
+
+## Industry lens (general context, not a claim about this business)
+${brief.industryLens}
+
+## What the prospect's customer gets from the primary service
+${getOutreachServiceGrowthContext(brief.service).customerValue}
+
+## Wider teChia capabilities that can reinforce the same outcome
+${growthStack}
+
+## Other verified gaps (context only, do not introduce a second pitch)
 ${supporting}
 
 ## Accurate teChia service language
@@ -253,19 +320,21 @@ export function buildEmailUserPrompt(input: {
   brief: OpportunityBrief;
   messageType: "INITIAL" | "FOLLOW_UP_1" | "FOLLOW_UP_2";
   senderName: string;
+  previousEmail?: { subject: string; body: string } | null;
 }) {
   const stageGuidance = {
-    INITIAL: `This is the FIRST message. Goal: start a credible conversation.
+    INITIAL: `This is the FIRST message. Goal: earn a reply from a busy owner.
 Length: 110-170 words.
 Structure:
-1. One sentence of context explaining why you are writing.
-2. State the single verified gap and why it matters to a customer.
-3. Explain the relevant teChia service using the service language above. Include two or three concrete deliverables so the offer feels real, not vague.
-4. End with one low-pressure question that asks permission to send a short outline.
+1. Open with the customer moment or the business reality (one or two sentences). Do not open with teChia.
+2. Name the single verified gap and what it makes harder for a customer, in practical terms.
+3. Say what would change for them if that friction disappeared (the angle value), then the teChia service that creates it, with two or three concrete deliverables.
+4. If the wider capabilities genuinely reinforce the same outcome, add one short optional sentence. Never list them.
+5. End with one low-pressure question that asks permission to send a short outline.
 Do not add a second gap, a statistic, a case study or a deadline.`,
     FOLLOW_UP_1: `This is the FIRST follow-up, sent a few days after the initial message.
 Length: 45-80 words.
-Do not repeat the full pitch. Reference the previous note, restate the single gap in one sentence, and repeat the low-pressure invitation once. Do not introduce a new opportunity or a new service.`,
+Do not repeat the full pitch. Reference the previous note, restate the single gap in one sentence, remind them of the value for their customer, and repeat the low-pressure invitation once. Do not introduce a new opportunity or a new service.`,
     FOLLOW_UP_2: `This is the FINAL follow-up.
 Length: 25-50 words.
 Say plainly that this is the last message. Do not add new claims, new arguments or a new service. Leave the door open with one short sentence.`,
@@ -273,8 +342,12 @@ Say plainly that this is the last message. Do not add new claims, new arguments 
 
   const subjectGuidance =
     input.messageType === "INITIAL"
-      ? "Write a specific subject of 4-10 words. No clickbait, no exclamation mark, no all-caps words."
+      ? "Write a specific subject of 4-10 words. It should name the business or the concrete customer outcome. No clickbait, no exclamation mark, no all-caps words."
       : "Start the subject with \"Re: \" and refer to the previous note. No clickbait and no exclamation mark.";
+
+  const previousBlock = input.previousEmail
+    ? `\n## Previous draft (regenerate)\nSubject: ${input.previousEmail.subject}\nBody:\n${input.previousEmail.body}\n\nWrite a genuinely different email: different opening, different structure and, if the previous draft already used the chosen angle, use another angle from the candidate list. Keep the same verified facts and the same honesty rules.\n`
+    : "";
 
   return `## Business
 ${input.business}
@@ -286,7 +359,7 @@ ${input.city || "unknown"}
 ${input.industry || "unknown"}
 
 ${formatBriefForPrompt(input.brief)}
-
+${previousBlock}
 ## Sender
 ${input.senderName}, ${OUTREACH_SENDER.brand}
 
@@ -296,12 +369,21 @@ ${stageGuidance}
 ## Subject
 ${subjectGuidance}
 
+## Before you write
+- Choose the one detail a human consultant would lead with after reading the evidence.
+- Write to the owner, not to "businesses".
+- Make the value for their customer or team unmistakable before you name teChia.
+- Use the full verified opportunity set to choose the most persuasive angle, not the longest service list.
+
 ## Hard requirements
 - Use only the verified facts and the one primary gap above.
-- Do not invent a problem, a number, a review, a client or a result.
+- Do not invent a problem, a number, a review, a client, a result or a local landmark.
 - Do not say "I noticed" unless the sentence names the exact observed fact.
 - Do not describe the email as personalised unless it quotes real evidence.
 - Do not mention AI, automation, scoring or this brief.
+- Name at most three teChia capabilities in total: the primary service plus at most two from the wider capabilities. Never list services.
+- At least one sentence must be about the prospect's customer or team, not about teChia.
+- Do not use increase, boost, grow, double, triple, maximise or skyrocket together with a business metric.
 - Do not include markdown, bullet points, links other than https://techiadigital.com, or placeholders such as [Name].
 - Sign off exactly as ${input.senderName}, teChia Digital Solutions.
 

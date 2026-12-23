@@ -56,6 +56,53 @@ function InfoRow({ label, value }: { label: string; value?: string | null }) {
   );
 }
 
+function readScoreEvidence(
+  value: unknown,
+): { points?: number; signals: Array<{ signal: string; points?: number; detail?: string }> } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const signals: Array<{ signal: string; points?: number; detail?: string }> = [];
+  if (Array.isArray(raw.signals)) {
+    for (const item of raw.signals) {
+      if (!item || typeof item !== "object") continue;
+      const signal = item as Record<string, unknown>;
+      if (typeof signal.signal !== "string") continue;
+      signals.push({
+        signal: signal.signal,
+        points: typeof signal.points === "number" ? signal.points : undefined,
+        detail: typeof signal.detail === "string" ? signal.detail : undefined,
+      });
+    }
+  }
+  return {
+    points: typeof raw.points === "number" ? raw.points : undefined,
+    signals,
+  };
+}
+
+function readAnswers(
+  value: unknown,
+): Array<{ stepId: string; question?: string; answer: string }> {
+  if (!Array.isArray(value)) return [];
+  const answers: Array<{ stepId: string; question?: string; answer: string }> = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item as Record<string, unknown>;
+    if (typeof raw.stepId !== "string") continue;
+    const answer = Array.isArray(raw.answer)
+      ? raw.answer.filter((part): part is string => typeof part === "string").join(", ")
+      : typeof raw.answer === "string"
+        ? raw.answer
+        : "";
+    answers.push({
+      stepId: raw.stepId,
+      question: typeof raw.question === "string" ? raw.question : undefined,
+      answer,
+    });
+  }
+  return answers;
+}
+
 export default async function AILeadDetailPage({
   params,
 }: {
@@ -110,6 +157,33 @@ export default async function AILeadDetailPage({
           .catch(() => null)
       : null;
 
+  // Attribution extras are best-effort: an older database without the
+  // engagement tables must still render the lead itself.
+  const [engagementResponses, campaignConversions] = await Promise.all([
+    (lead.conversationId
+      ? prisma.engagementResponse.findMany({
+          where: { conversationId: lead.conversationId },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+        })
+      : lead.visitorKey
+        ? prisma.engagementResponse.findMany({
+            where: { visitorKey: lead.visitorKey },
+            orderBy: { createdAt: "desc" },
+            take: 10,
+          })
+        : Promise.resolve([])
+    ).catch(() => []),
+    prisma.campaignConversion
+      .findMany({
+        where: { leadId: lead.id },
+        orderBy: { createdAt: "desc" },
+      })
+      .catch(() => []),
+  ]);
+
+  const scoreEvidence = readScoreEvidence(lead.leadScoreEvidence);
+
   return (
     <main className="min-h-dvh bg-background px-3 pb-28 pt-5 text-primary sm:px-4 sm:pb-12 sm:pt-8">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -161,6 +235,43 @@ export default async function AILeadDetailPage({
                 <InfoRow label="Budget" value={lead.budgetRange} />
                 <InfoRow label="Timeline" value={lead.timeline} />
                 <InfoRow label="Source" value={lead.source} />
+                <InfoRow label="Campaign" value={lead.campaignName} />
+                <InfoRow label="Entry point" value={lead.entryPoint} />
+                <InfoRow label="Trigger" value={lead.triggerType} />
+                <InfoRow label="Engagement mode" value={lead.engagementMode} />
+                <InfoRow label="Visitor locale" value={lead.visitorLocale} />
+                <InfoRow
+                  label="Contact consent"
+                  value={
+                    lead.contactConsent
+                      ? "Granted for this request"
+                      : "Not granted"
+                  }
+                />
+                <InfoRow
+                  label="Marketing consent"
+                  value={lead.marketingConsent ? "Opted in (optional)" : "Not opted in"}
+                />
+                {lead.visitorKey && (
+                  <InfoRow
+                    label="Visitor key"
+                    value={`${lead.visitorKey.slice(0, 12)}… (anonymous)`}
+                  />
+                )}
+                {lead.referrer && <InfoRow label="Referrer" value={lead.referrer} />}
+                {lead.sourceUrl && (
+                  <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
+                    <span className="w-36 shrink-0 text-xs font-semibold uppercase tracking-wider text-muted">
+                      Source URL
+                    </span>
+                    <a
+                      href={lead.sourceUrl}
+                      className="min-w-0 break-words text-sm text-accent hover:underline"
+                    >
+                      {lead.sourceUrl}
+                    </a>
+                  </div>
+                )}
                 {lead.conversationId && (
                   <InfoRow label="Conversation ID" value={lead.conversationId} />
                 )}
@@ -175,6 +286,105 @@ export default async function AILeadDetailPage({
                 </div>
               )}
             </section>
+
+            {/* Deterministic score evidence */}
+            {scoreEvidence && scoreEvidence.signals.length > 0 && (
+              <section className="rounded-2xl border border-border bg-surface p-5">
+                <h2 className="mb-1 text-sm font-bold uppercase tracking-wider text-accent">
+                  Lead Score Evidence
+                </h2>
+                <p className="mb-4 text-xs text-muted">
+                  {lead.leadScore} · {scoreEvidence.points ?? 0} points · computed
+                  server-side, never from the client score.
+                </p>
+                <div className="grid gap-2">
+                  {scoreEvidence.signals.map((signal) => (
+                    <div
+                      key={`${signal.signal}-${signal.points ?? 0}`}
+                      className="flex items-start justify-between gap-3 rounded-xl border border-border bg-background px-3 py-2"
+                    >
+                      <div>
+                        <p className="text-xs font-semibold text-primary">
+                          {signal.signal.replaceAll("_", " ")}
+                        </p>
+                        {signal.detail && (
+                          <p className="text-[11px] text-muted">{signal.detail}</p>
+                        )}
+                      </div>
+                      <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-bold text-accent">
+                        +{signal.points ?? 0}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Structured engagement responses */}
+            {engagementResponses.length > 0 && (
+              <section className="rounded-2xl border border-border bg-surface p-5">
+                <h2 className="mb-4 text-sm font-bold uppercase tracking-wider text-accent">
+                  Engagement Responses
+                </h2>
+                <div className="grid gap-3">
+                  {engagementResponses.map((response) => {
+                    const answers = readAnswers(response.answers);
+                    return (
+                      <div
+                        key={response.id}
+                        className="rounded-xl border border-border bg-background p-3"
+                      >
+                        <p className="mb-2 text-[10px] uppercase tracking-wider text-muted">
+                          {response.createdAt.toLocaleString()} ·{" "}
+                          {response.locale?.toUpperCase() || "EN"} ·{" "}
+                          {response.completed ? "completed" : "partial"}
+                        </p>
+                        <div className="grid gap-1.5">
+                          {answers.length === 0 ? (
+                            <p className="text-xs text-muted">No readable answers.</p>
+                          ) : (
+                            answers.map((answer) => (
+                              <div key={answer.stepId} className="text-xs">
+                                <span className="font-semibold text-primary">
+                                  {answer.question || answer.stepId}:
+                                </span>{" "}
+                                <span className="text-muted">{answer.answer}</span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Campaign conversions */}
+            {campaignConversions.length > 0 && (
+              <section className="rounded-2xl border border-border bg-surface p-5">
+                <h2 className="mb-4 text-sm font-bold uppercase tracking-wider text-accent">
+                  Campaign Conversions
+                </h2>
+                <div className="grid gap-2">
+                  {campaignConversions.map((conversion) => (
+                    <div
+                      key={conversion.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-xs"
+                    >
+                      <span className="font-semibold text-primary">
+                        {conversion.conversionType.replaceAll("_", " ")}
+                      </span>
+                      <span className="text-muted">
+                        {conversion.campaignId.slice(0, 10)}… ·{" "}
+                        {conversion.verified ? "verified" : "unverified"} ·{" "}
+                        {conversion.createdAt.toLocaleDateString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* Conversation Transcript */}
             {conversation && conversation.messages.length > 0 && (

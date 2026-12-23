@@ -34,7 +34,10 @@ export const ADMIN_PERMISSIONS = [
   "academy.orders.manage",
   "ai.conversations.view",
   "ai.leads.view",
-  "ai.usage.view"
+  "ai.usage.view",
+  "engagement.view",
+  "engagement.manage",
+  "engagement.analytics.view"
 ] as const;
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
@@ -56,6 +59,17 @@ export const AI_SECTION_PERMISSIONS: AdminPermission[] = [
   "ai.conversations.view",
   "ai.leads.view",
   "ai.usage.view"
+];
+
+/**
+ * Website engagement permissions. Campaign management stays separate from
+ * analytics visibility so a role can review performance without changing live
+ * public prompts.
+ */
+export const ENGAGEMENT_PERMISSIONS: AdminPermission[] = [
+  "engagement.view",
+  "engagement.manage",
+  "engagement.analytics.view"
 ];
 
 export const ADMIN_PERMISSION_LABELS: Record<AdminPermission, string> = {
@@ -94,7 +108,10 @@ export const ADMIN_PERMISSION_LABELS: Record<AdminPermission, string> = {
   "academy.orders.manage": "Manage academy orders",
   "ai.conversations.view": "AI Conversations dashboard",
   "ai.leads.view": "AI Leads dashboard",
-  "ai.usage.view": "AI Usage & cost dashboard"
+  "ai.usage.view": "AI Usage & cost dashboard",
+  "engagement.view": "Website engagement workspace",
+  "engagement.manage": "Manage engagement campaigns",
+  "engagement.analytics.view": "Engagement analytics dashboard"
 };
 
 export type AdminPermissionGroup = {
@@ -131,6 +148,12 @@ export const ADMIN_PERMISSION_GROUPS: AdminPermissionGroup[] = [
     label: "AI dashboards",
     description: "Control who can open the AI Conversations, AI Leads, and AI Usage sections.",
     permissions: ["ai.conversations.view", "ai.leads.view", "ai.usage.view"]
+  },
+  {
+    id: "engagement",
+    label: "Website engagement",
+    description: "Configure welcome, exit-intent, contextual prompts and active directives, and view engagement analytics.",
+    permissions: ["engagement.view", "engagement.manage", "engagement.analytics.view"]
   },
   {
     id: "team",
@@ -236,7 +259,8 @@ export const DEFAULT_ADMIN_ROLES: AdminRoleSeed[] = [
       "outreach.view",
       "outreach.manage",
       "team.view",
-      ...AI_SECTION_PERMISSIONS
+      ...AI_SECTION_PERMISSIONS,
+      ...ENGAGEMENT_PERMISSIONS
     ]
   },
   {
@@ -257,7 +281,10 @@ export const DEFAULT_ADMIN_ROLES: AdminRoleSeed[] = [
       "team.view",
       "team.manage",
       "team.publish",
-      ...AI_SECTION_PERMISSIONS
+      ...AI_SECTION_PERMISSIONS,
+      "engagement.view",
+      "engagement.manage",
+      "engagement.analytics.view"
     ]
   },
   {
@@ -276,7 +303,10 @@ export const DEFAULT_ADMIN_ROLES: AdminRoleSeed[] = [
       "outreach.manage",
       "academy.orders.view",
       "team.view",
-      ...AI_SECTION_PERMISSIONS
+      ...AI_SECTION_PERMISSIONS,
+      "engagement.view",
+      "engagement.manage",
+      "engagement.analytics.view"
     ]
   },
   {
@@ -298,7 +328,7 @@ export const DEFAULT_ADMIN_ROLES: AdminRoleSeed[] = [
     label: "Viewer",
     description: "Read-only access for reporting and leadership visibility.",
     level: 10,
-    permissions: ["dashboard.view", "audit.view", "team.view", ...AI_SECTION_PERMISSIONS]
+    permissions: ["dashboard.view", "audit.view", "team.view", ...AI_SECTION_PERMISSIONS, "engagement.view", "engagement.analytics.view"]
   }
 ];
 

@@ -143,6 +143,7 @@ export async function runEmailGeneration(input: {
   brief: OpportunityBrief;
   messageType: "INITIAL" | "FOLLOW_UP_1" | "FOLLOW_UP_2";
   senderName: string;
+  previousEmail?: { subject: string; body: string } | null;
 }) {
   return callOutreachAi({
     system: EMAIL_SYSTEM_PROMPT,
@@ -153,6 +154,7 @@ export async function runEmailGeneration(input: {
       brief: input.brief,
       messageType: input.messageType,
       senderName: input.senderName,
+      previousEmail: input.previousEmail,
     }),
     schema: emailResultSchema,
     requestType: OUTREACH_AI_USAGE_REQUEST_TYPE.email,
@@ -183,15 +185,29 @@ export async function runEmailRegeneration(input: {
   business: string;
   city: string;
   industry: string;
+  brief: OpportunityBrief;
+  messageType: "INITIAL" | "FOLLOW_UP_1" | "FOLLOW_UP_2";
+  senderName: string;
   currentSubject: string;
   currentBody: string;
 }) {
   return callOutreachAi({
     system: EMAIL_SYSTEM_PROMPT,
-    user: "Regenerate a completely fresh outreach email for this prospect, improving clarity, relevance and conversion. Keep it professional and concise. Return JSON only: {\"subject\": \"...\", \"body\": \"...\"}.\n\nBusiness: " + input.business + "\nCity: " + input.city + "\nIndustry: " + input.industry + "\n\nPrevious subject: " + input.currentSubject + "\nPrevious body:\n" + input.currentBody,
+    user: buildEmailUserPrompt({
+      business: input.business,
+      city: input.city,
+      industry: input.industry,
+      brief: input.brief,
+      messageType: input.messageType,
+      senderName: input.senderName,
+      previousEmail: {
+        subject: input.currentSubject,
+        body: input.currentBody.slice(0, 2_500),
+      },
+    }),
     schema: emailResultSchema,
     requestType: OUTREACH_AI_USAGE_REQUEST_TYPE.email,
-    promptVersion: OUTREACH_PROMPTS.email,
+    promptVersion: `${OUTREACH_PROMPTS.email}_REGEN`,
   });
 }
 

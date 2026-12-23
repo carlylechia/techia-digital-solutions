@@ -86,7 +86,7 @@ function emptyWebsiteSnapshot(errorCategory: string): WebsiteSnapshot {
   };
 }
 
-function scoringEvidenceFor(snapshot: WebsiteSnapshot | null) {
+export function scoringEvidenceFor(snapshot: WebsiteSnapshot | null) {
   return snapshot ? evidenceFrom(snapshot) : evidenceFrom(emptyWebsiteSnapshot("no_snapshot"));
 }
 

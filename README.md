@@ -508,6 +508,26 @@ A production-ready AI-powered business growth assistant embedded across the teCh
 - **Project brief generator** — Summarises the visitor's project for internal follow-up.
 - **Academy course advisor** — Recommends published courses and packs, renders secure checkout links, captures purchase details in-chat, and redirects to the validated checkout after the lead is saved.
 - **Admin monitoring** — Admin pages for leads, conversations, and usage at `/admin/ai-leads`, `/admin/ai-conversations`, `/admin/ai-usage`.
+- **Conversation modes** — One shared endpoint serves `CONSULTANT`, `WELCOME`, `EXIT_INTENT`, `PAGE_ASSIST`, `SERVICE_DISCOVERY`, `LEAD_QUALIFICATION` and `ACADEMY` with per-mode instructions, history depth and output budgets.
+- **Verified service knowledge** — A structured, bilingual (EN/FR) catalogue of the ten published teChia services grounds every answer. Only relevant services receive full details; the rest stay as a compact index.
+- **Smart website engagement** — Admin-configurable welcome cards, exit intent, contextual prompts and active directives, with deterministic targeting, frequency caps and one intrusive surface at a time.
+- **Lead attribution and explainable scoring** — Campaign, entry point, trigger, page, locale and consent are stored on each lead, and HOT/WARM/COLD is recomputed server-side with stored evidence.
+
+### Smart website engagement
+
+The engagement engine is fully additive and shares the same AI agent, conversation and lead foundation:
+
+| Item | Details |
+|---|---|
+| Admin workspace | `/[locale]/admin/engagement` (list, editor, preview) and `/[locale]/admin/engagement/analytics` |
+| Permissions | `engagement.view`, `engagement.manage`, `engagement.analytics.view` |
+| Feature flags | AI Growth Agent, welcome, exit intent, contextual prompts, active directives (independent toggles) |
+| Defaults | Every campaign is created as `DRAFT`; nothing is public until an admin activates it |
+| Migration | `pnpm prisma migrate deploy` (additive only) |
+| No new env vars | Configuration lives in the database and admin UI |
+| Privacy | Anonymous local visitor key, no raw IP sent to the model, optional marketing consent separate from contact consent |
+
+Full architecture, campaign rules, analytics definitions, privacy notes and seven sample configurations are documented in [`docs/AI_GROWTH_ENGAGEMENT.md`](docs/AI_GROWTH_ENGAGEMENT.md).
 
 ### UI entry points
 

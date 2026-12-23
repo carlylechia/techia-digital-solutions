@@ -6,6 +6,7 @@ import { Analytics } from "@/components/analytics/analytics";
 import { LanguageGate } from "@/components/i18n/language-gate";
 import { type Locale } from "@/content/site";
 import { AIChatWidget } from "@/components/ai/AIChatWidget";
+import { EngagementCoordinator } from "@/components/engagement/EngagementCoordinator";
 import { PublicScrollEffects } from "@/components/site/public-scroll-effects";
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
@@ -38,6 +39,7 @@ export function LocaleChrome({ children, locale, navItems = [] }: { children: Re
       </div>
       {!isInternal ? <SiteFooter locale={locale} /> : null}
       {!isInternal ? <AIChatWidget /> : null}
+      {!isInternal ? <EngagementCoordinator /> : null}
     </div>
   );
 }

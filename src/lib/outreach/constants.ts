@@ -223,6 +223,87 @@ export function getOutreachServicePlaybook(service: string | null | undefined): 
   return OUTREACH_SERVICE_PLAYBOOK[service] ?? OUTREACH_SERVICE_PLAYBOOK.WEBSITE;
 }
 
+/**
+ * Extra growth context used by the email writer.
+ *
+ * `customerValue` describes what changes for the prospect's customer or team
+ * (never a promised metric). `related` lists services that naturally reinforce
+ * the same business outcome so an email can show range without turning into a
+ * catalogue dump.
+ */
+export const OUTREACH_SERVICE_GROWTH_CONTEXT: Record<
+  string,
+  { customerValue: string; related: TargetService[] }
+> = {
+  WEBSITE: {
+    customerValue:
+      "a visitor can understand the offer and take the next step without guessing where to look",
+    related: ["SEO_AND_GOOGLE_VISIBILITY", "LEAD_CAPTURE", "BRANDING"],
+  },
+  LEAD_CAPTURE: {
+    customerValue:
+      "an interested visitor can send the right details in one step, and the team receives them in a usable form",
+    related: ["WORKFLOW_AUTOMATION", "ANALYTICS", "WEBSITE"],
+  },
+  SEO_AND_GOOGLE_VISIBILITY: {
+    customerValue:
+      "someone searching for the service can recognise the business as relevant and local",
+    related: ["WEBSITE", "BRANDING", "SOCIAL_MEDIA"],
+  },
+  BOOKING_AND_QUOTES: {
+    customerValue:
+      "a customer can choose a time or describe a project at any hour without waiting for a reply",
+    related: ["WORKFLOW_AUTOMATION", "LEAD_CAPTURE", "ANALYTICS"],
+  },
+  ECOMMERCE: {
+    customerValue:
+      "a buyer can see what is available and complete an order without a phone call",
+    related: ["CATALOGUE", "ANALYTICS", "WORKFLOW_AUTOMATION"],
+  },
+  CATALOGUE: {
+    customerValue:
+      "a visitor can compare the full range and ask about the exact item that fits",
+    related: ["ECOMMERCE", "WEBSITE", "LEAD_CAPTURE"],
+  },
+  SOCIAL_MEDIA: {
+    customerValue:
+      "someone who discovers the business socially has a clear path to its services and to a conversation",
+    related: ["BRANDING", "WEBSITE", "ANALYTICS"],
+  },
+  BRANDING: {
+    customerValue:
+      "the business is recognisable and credible at every touchpoint, from a post to an invoice",
+    related: ["WEBSITE", "SOCIAL_MEDIA", "CATALOGUE"],
+  },
+  WORKFLOW_AUTOMATION: {
+    customerValue:
+      "an enquiry is acknowledged and routed without depending on someone remembering to do it",
+    related: ["LEAD_CAPTURE", "BOOKING_AND_QUOTES", "AI_ASSISTANT"],
+  },
+  AI_ASSISTANT: {
+    customerValue:
+      "a routine question gets an immediate answer while a real enquiry reaches a person with context",
+    related: ["WORKFLOW_AUTOMATION", "LEAD_CAPTURE", "ANALYTICS"],
+  },
+  BUSINESS_DASHBOARD: {
+    customerValue:
+      "the team can see what needs attention without rebuilding a report by hand",
+    related: ["ANALYTICS", "WORKFLOW_AUTOMATION", "AI_ASSISTANT"],
+  },
+  ANALYTICS: {
+    customerValue:
+      "the business can see which pages and channels actually lead to enquiries",
+    related: ["LEAD_CAPTURE", "SEO_AND_GOOGLE_VISIBILITY", "BUSINESS_DASHBOARD"],
+  },
+};
+
+export function getOutreachServiceGrowthContext(service: string | null | undefined) {
+  return (
+    OUTREACH_SERVICE_GROWTH_CONTEXT[service ?? ""] ??
+    OUTREACH_SERVICE_GROWTH_CONTEXT.WEBSITE
+  );
+}
+
 export const OUTREACH_QUALIFICATION_STATUSES = ["QUALIFIED", "REVIEW", "DISQUALIFIED"] as const;
 export type OutreachQualificationStatusValue = (typeof OUTREACH_QUALIFICATION_STATUSES)[number];
 

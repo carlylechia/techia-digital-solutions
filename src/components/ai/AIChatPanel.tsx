@@ -8,11 +8,22 @@ import { AIQuickActions } from "./AIQuickActions";
 import { LeadCaptureCard } from "./LeadCaptureCard";
 import { RecommendationCard } from "./RecommendationCard";
 import { TypingIndicator } from "./TypingIndicator";
+import { COURSE_QUICK_ACTIONS } from "@/lib/ai/prompts";
 import {
-  COURSE_QUICK_ACTIONS,
-  INTRO_MESSAGE,
-  QUICK_ACTIONS,
-} from "@/lib/ai/prompts";
+  getModeIntro,
+  getModeQuickActions,
+  normalizeEngagementMode,
+  type AIEngagementMode,
+} from "@/lib/ai/modes";
+import {
+  AI_CHAT_CONTEXT_EVENT,
+  readAIChatEntryContext,
+  type AIChatEntryContext,
+} from "@/lib/ai/open-chat";
+import {
+  getOrCreateSessionId,
+  getOrCreateVisitorKey,
+} from "@/lib/engagement/visitor";
 import {
   isPurchaseIntent,
   type AcademyRecommendation,
@@ -29,18 +40,55 @@ interface AIChatPanelProps {
   onClose: () => void;
 }
 
+const MESSAGES_STORAGE_KEY = "techia_ai_messages";
+const CONVERSATION_STORAGE_KEY = "techia_ai_conversation";
+
 function generateId() {
   return Math.random().toString(36).substring(2, 10);
 }
 
-function getOrCreateSessionId(): string {
-  if (typeof window === "undefined") return generateId();
-  const key = "techia_ai_session";
-  const existing = sessionStorage.getItem(key);
-  if (existing) return existing;
-  const id = generateId() + generateId();
-  sessionStorage.setItem(key, id);
-  return id;
+function loadStoredMessages(): Message[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const parsed = JSON.parse(
+      window.sessionStorage.getItem(MESSAGES_STORAGE_KEY) || "null",
+    );
+    if (!Array.isArray(parsed)) return null;
+    const valid = parsed.filter(
+      (item): item is Message =>
+        item &&
+        typeof item === "object" &&
+        (item.role === "user" || item.role === "assistant") &&
+        typeof item.content === "string",
+    );
+    return valid.length > 0 ? valid.slice(-14) : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadStoredConversationId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(CONVERSATION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function buildIntroMessage(
+  mode: AIEngagementMode,
+  locale: "en" | "fr",
+  context: AIChatEntryContext | null,
+): Message {
+  return {
+    id: "intro",
+    role: "assistant",
+    content: getModeIntro(mode, locale, {
+      serviceName: context?.serviceName,
+      campaignHeadline: context?.campaignHeadline,
+    }),
+  };
 }
 
 interface AgentResponse {
@@ -54,18 +102,77 @@ export function AIChatPanel({ onClose }: AIChatPanelProps) {
   const pathname = usePathname();
   const requestLocale = pathname?.split("/")[1] === "fr" ? "fr" : "en";
   const isCoursesPage = Boolean(pathname?.includes("/courses"));
-  const [messages, setMessages] = useState<Message[]>([
-    { id: "intro", role: "assistant", content: INTRO_MESSAGE },
-  ]);
+  const [entryContext, setEntryContext] = useState<AIChatEntryContext | null>(
+    () => readAIChatEntryContext(),
+  );
+  const [mode, setMode] = useState<AIEngagementMode>(() =>
+    normalizeEngagementMode(readAIChatEntryContext()?.mode),
+  );
+  const [messages, setMessages] = useState<Message[]>(() => {
+    const stored = loadStoredMessages();
+    if (stored) return stored;
+    const context = readAIChatEntryContext();
+    return [
+      buildIntroMessage(
+        normalizeEngagementMode(context?.mode),
+        requestLocale,
+        context,
+      ),
+    ];
+  });
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showLeadCapture, setShowLeadCapture] = useState(false);
   const [leadCaptured, setLeadCaptured] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(() =>
+    loadStoredConversationId(),
+  );
   const [recommendedCheckout, setRecommendedCheckout] =
     useState<AcademyRecommendation | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const sessionId = useRef(getOrCreateSessionId());
+  const [sessionId] = useState(() => getOrCreateSessionId());
+  const [visitorKey] = useState(() => getOrCreateVisitorKey());
+
+  // Engagement surfaces communicate the reason for opening the chat through
+  // this event. The intro is only replaced while no visitor message exists.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const context = (event as CustomEvent<AIChatEntryContext>).detail;
+      if (!context || typeof context !== "object") return;
+      setEntryContext(context);
+      const nextMode = normalizeEngagementMode(context.mode);
+      setMode(nextMode);
+      if (context.openingMessage) setInput(context.openingMessage.slice(0, 1500));
+      setMessages((prev) => {
+        if (prev.some((message) => message.role === "user")) return prev;
+        return [buildIntroMessage(nextMode, requestLocale, context)];
+      });
+    };
+    window.addEventListener(AI_CHAT_CONTEXT_EVENT, handler);
+    return () => window.removeEventListener(AI_CHAT_CONTEXT_EVENT, handler);
+  }, [requestLocale]);
+
+  // Session-scoped continuity: reopening the assistant (including on
+  // /ai-consultant) restores the same conversation instead of starting over.
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        MESSAGES_STORAGE_KEY,
+        JSON.stringify(messages.slice(-14)),
+      );
+    } catch {
+      // Storage is optional.
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (!conversationId) return;
+    try {
+      window.sessionStorage.setItem(CONVERSATION_STORAGE_KEY, conversationId);
+    } catch {
+      // Storage is optional.
+    }
+  }, [conversationId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -95,11 +202,27 @@ export function AIChatPanel({ onClose }: AIChatPanelProps) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             message: trimmed,
-            sessionId: sessionId.current,
+            sessionId: sessionId,
             conversationId,
             history,
             pagePath: pathname,
+            pageTitle:
+              typeof document !== "undefined" ? document.title : undefined,
             locale: requestLocale,
+            mode,
+            serviceSlug: entryContext?.serviceSlug,
+            visitorKey: visitorKey,
+            engagement: entryContext
+              ? {
+                  campaignId: entryContext.campaignId,
+                  entrySource: entryContext.entrySource,
+                  triggerType: entryContext.triggerType,
+                  sourceUrl: entryContext.pagePath ?? pathname ?? undefined,
+                  referrer:
+                    typeof document !== "undefined" ? document.referrer : undefined,
+                  visitorKey: visitorKey,
+                }
+              : undefined,
             activeRecommendation: recommendedCheckout
               ? {
                   type: recommendedCheckout.type,
@@ -129,6 +252,11 @@ export function AIChatPanel({ onClose }: AIChatPanelProps) {
           ]);
           if (data.conversationId && !conversationId) {
             setConversationId(data.conversationId);
+          }
+          // Greeting modes are intentionally short. Once the visitor replies,
+          // continue with full consultant depth instead of capping every turn.
+          if (mode === "WELCOME" || mode === "EXIT_INTENT") {
+            setMode("CONSULTANT");
           }
 
           const nextRecommendation = data.recommendation ?? recommendedCheckout;
@@ -199,6 +327,10 @@ export function AIChatPanel({ onClose }: AIChatPanelProps) {
       recommendedCheckout,
       pathname,
       requestLocale,
+      mode,
+      entryContext,
+      sessionId,
+      visitorKey,
     ],
   );
 
@@ -221,7 +353,14 @@ export function AIChatPanel({ onClose }: AIChatPanelProps) {
   );
 
   const showQuickActions = messages.length <= 1;
-  const quickActions = isCoursesPage ? COURSE_QUICK_ACTIONS : QUICK_ACTIONS;
+  const quickActions =
+    isCoursesPage && mode === "CONSULTANT"
+      ? COURSE_QUICK_ACTIONS
+      : getModeQuickActions(mode, requestLocale);
+  const placeholder =
+    requestLocale === "fr"
+      ? "Posez votre question sur les services teChia…"
+      : "Ask me anything about teChia's services…";
 
   return (
     <div className="flex h-[600px] sm:h-[580px] max-h-[90dvh] flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-border bg-surface shadow-xl">
@@ -259,6 +398,21 @@ export function AIChatPanel({ onClose }: AIChatPanelProps) {
         {showLeadCapture && (
           <LeadCaptureCard
             conversationId={conversationId}
+            sessionId={sessionId}
+            mode={mode}
+            engagement={
+              entryContext
+                ? {
+                    campaignId: entryContext.campaignId,
+                    entrySource: entryContext.entrySource,
+                    triggerType: entryContext.triggerType,
+                    sourceUrl: entryContext.pagePath ?? pathname ?? undefined,
+                    referrer:
+                      typeof document !== "undefined" ? document.referrer : undefined,
+                    visitorKey: visitorKey,
+                  }
+                : undefined
+            }
             recommendedItem={recommendedCheckout}
             locale={requestLocale}
             checkoutUrl={recommendedCheckout?.checkoutPath ?? undefined}
@@ -295,7 +449,7 @@ export function AIChatPanel({ onClose }: AIChatPanelProps) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask me anything about teChia's services…"
+            placeholder={placeholder}
             rows={1}
             maxLength={1500}
             disabled={isLoading}

@@ -7,6 +7,16 @@ import type { AcademyRecommendation } from "@/lib/ai/recommendation";
 
 interface Props {
   conversationId: string | null;
+  sessionId?: string;
+  mode?: string;
+  engagement?: {
+    campaignId?: string;
+    entrySource?: string;
+    triggerType?: string;
+    sourceUrl?: string;
+    referrer?: string;
+    visitorKey?: string;
+  };
   onSuccess: (recommendation?: AcademyRecommendation | null) => void;
   recommendedItem?: AcademyRecommendation | null;
   checkoutUrl?: string;
@@ -18,6 +28,9 @@ interface Props {
 
 export function LeadCaptureCard({
   conversationId,
+  sessionId,
+  mode,
+  engagement,
   onSuccess,
   recommendedItem,
   checkoutUrl,
@@ -36,6 +49,7 @@ export function LeadCaptureCard({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
   // Once the server has validated (or rejected) the recommendation, its answer
   // is authoritative. `attempted: true` with a null recommendation means the
   // item is no longer purchasable, so we must not fall back to a stale client
@@ -87,15 +101,18 @@ export function LeadCaptureCard({
         body: JSON.stringify({
           action: "save_lead",
           conversationId,
+          sessionId,
+          mode,
+          engagement,
           locale,
           recommendation: recommendedItem
             ? { type: recommendedItem.type, slug: recommendedItem.slug }
             : undefined,
           data: {
-            name: form.name,
-            email: form.email,
-            phone: form.phone || undefined,
-            companyName: form.companyName || undefined,
+            name: form.name.trim().slice(0, 120),
+            email: form.email.trim().slice(0, 160),
+            phone: form.phone.trim().slice(0, 40) || undefined,
+            companyName: form.companyName.trim().slice(0, 160) || undefined,
             serviceInterest:
               form.serviceInterest.trim() ||
               (effectiveRecommendation
@@ -106,6 +123,10 @@ export function LeadCaptureCard({
               (effectiveRecommendation
                 ? `AI Growth Agent lead for course purchase: ${effectiveRecommendation.title} (${effectiveRecommendation.slug}). Name: ${form.name}.`
                 : `Lead from AI Growth Agent. Name: ${form.name}, Service interest: ${form.serviceInterest || "General"}`),
+            // Submitting this form is consent to be contacted about this
+            // request. Marketing follow-up stays a separate, optional choice.
+            contactConsent: true,
+            marketingConsent,
             leadScore: "WARM",
           },
         }),
@@ -229,6 +250,24 @@ export function LeadCaptureCard({
           className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-[12px] text-primary placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/30"
         />
         {error && <p className="text-[11px] text-red-400">{error}</p>}
+        <label className="flex items-start gap-2 rounded-lg bg-surface/60 px-2 py-1.5 text-[10px] leading-4 text-muted">
+          <input
+            type="checkbox"
+            checked={marketingConsent}
+            onChange={(e) => setMarketingConsent(e.target.checked)}
+            className="mt-0.5 h-3 w-3 rounded border-border accent-[var(--color-accent,#22d3ee)]"
+          />
+          <span>
+            {locale === "fr"
+              ? "Recevez aussi les nouveautés teChia (facultatif)."
+              : "Also send me occasional teChia updates (optional)."}
+          </span>
+        </label>
+        <p className="text-[10px] leading-4 text-muted/80">
+          {locale === "fr"
+            ? "En envoyant ce formulaire, vous acceptez que teChia vous contacte au sujet de cette demande. Vos coordonnées ne sont jamais revendues."
+            : "By submitting, you agree that teChia may contact you about this request. Your details are never sold or shared."}
+        </p>
         <button
           type="submit"
           disabled={isSubmitting}

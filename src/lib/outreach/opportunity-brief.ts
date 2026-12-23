@@ -17,6 +17,8 @@
 
 import {
   OUTREACH_SERVICE_LABELS,
+  OUTREACH_TARGET_SERVICES,
+  getOutreachServiceGrowthContext,
   getOutreachServicePlaybook,
   type OutreachServicePlaybook,
   type TargetService,
@@ -72,6 +74,33 @@ export type OpportunityBrief = {
   websiteAvailable: boolean;
   /** True only when the site existed and was actually inspected. */
   websiteInspectable: boolean;
+  /** The marketing angle this draft should lead with. */
+  angle: EmailAngle;
+  /** All angles that fit this evidence, best first for the chosen seed. */
+  angleCandidates: EmailAngle[];
+  /** Adjacent capabilities worth mentioning as context, never as a second pitch. */
+  growthStack: GrowthStackItem[];
+  /** General customer-decision lens for the prospect's industry. */
+  industryLens: string;
+};
+
+export type EmailAngle = {
+  id: string;
+  label: string;
+  /** The business priority the email should speak to. */
+  priority: string;
+  /** What becomes possible for the prospect or their customer. */
+  value: string;
+  /** Keeps the angle honest and evidence-bound. */
+  guardrail: string;
+};
+
+export type GrowthStackItem = {
+  service: TargetService;
+  label: string;
+  playbook: OutreachServicePlaybook;
+  /** Why this capability is relevant here (evidence or natural adjacency). */
+  reason: string;
 };
 
 export type OpportunityBriefInput = {
@@ -88,10 +117,213 @@ export type OpportunityBriefInput = {
   websiteUrl?: string | null;
   /** Set when a URL exists but the page could not be read. */
   websiteInspectionFailed?: boolean;
+  /** Changes which marketing angle is selected (for example a message id on regeneration). */
+  angleSeed?: string;
 };
 
 function compact(value: string | null | undefined) {
   return value?.replace(/\s+/g, " ").trim() || null;
+}
+
+/**
+ * Marketing angles.
+ *
+ * An angle is not a claim. It is the business priority the email should speak
+ * to, plus a guardrail that keeps it tied to the evidence. Rotating between
+ * angles gives drafts genuine range without inventing new facts.
+ */
+const EMAIL_ANGLES: EmailAngle[] = [
+  {
+    id: "missed_enquiries",
+    label: "Warm interest into a conversation",
+    priority: "Do not lose an interested customer because the next step is hard to find",
+    value:
+      "someone who is ready to ask can do it in one step, and the team receives a usable enquiry",
+    guardrail:
+      "Only say the current path is hard if the evidence shows a missing form, contact route or clear call to action.",
+  },
+  {
+    id: "customer_confidence",
+    label: "Trust before the first contact",
+    priority: "Look credible and easy to use on the first visit",
+    value:
+      "a first-time visitor can tell what the business does and feels safe taking the next step",
+    guardrail:
+      "Never claim the business looks untrustworthy. Describe the practical friction the evidence shows.",
+  },
+  {
+    id: "local_visibility",
+    label: "Be the obvious local answer",
+    priority: "Be findable when someone searches for the service already offered",
+    value:
+      "the right local customer can recognise the business in search results instead of choosing a competitor",
+    guardrail:
+      "Never promise a ranking or traffic. Only reference search elements present in the evidence.",
+  },
+  {
+    id: "time_back",
+    label: "Less repeated manual work",
+    priority: "Give the team time back by removing repeated coordination",
+    value:
+      "requests are captured, acknowledged and routed without someone copying details between tools",
+    guardrail:
+      "Never claim hours or money saved. Describe the steps that exist or are missing.",
+  },
+  {
+    id: "full_range_visible",
+    label: "Show the full range",
+    priority: "Let customers see everything the business offers",
+    value:
+      "a customer can compare the whole offer and ask about the exact item that fits instead of guessing",
+    guardrail:
+      "Only reference the range if the evidence shows a catalogue or product/service structure.",
+  },
+  {
+    id: "social_continuity",
+    label: "Give social attention a destination",
+    priority: "Turn social discovery into a next step",
+    value:
+      "someone who finds the business on social has a clear path to its services and to a conversation",
+    guardrail:
+      "Never claim followers, engagement or posting frequency. Only mention linked profiles found in evidence.",
+  },
+  {
+    id: "consistent_identity",
+    label: "One recognisable business",
+    priority: "Look and sound consistent everywhere a customer meets the business",
+    value:
+      "the same business is recognisable from a search result to a social post to an invoice",
+    guardrail:
+      "Do not claim the brand is weak. Point to the specific inconsistency the evidence supports or offer a review.",
+  },
+  {
+    id: "faster_answers",
+    label: "Answer faster, hand over better",
+    priority: "Answer routine questions quickly while real enquiries reach a person",
+    value:
+      "a customer gets an immediate useful answer, and the team only handles conversations that need them",
+    guardrail:
+      "Never claim a volume of questions or a response time. Frame it as capability.",
+  },
+  {
+    id: "what_works",
+    label: "Know what actually works",
+    priority: "See which pages and channels create enquiries",
+    value:
+      "the business can decide where to invest attention based on real behaviour instead of assumption",
+    guardrail:
+      "Never present a number. Only describe what can be measured once tracking exists.",
+  },
+];
+
+const GAP_TO_ANGLE_IDS: Partial<Record<EvidenceGapId, string[]>> = {
+  no_website: ["customer_confidence", "local_visibility"],
+  no_lead_capture: ["missed_enquiries", "time_back"],
+  no_clear_cta: ["missed_enquiries", "customer_confidence"],
+  no_booking: ["time_back", "missed_enquiries"],
+  no_quote_request: ["time_back", "missed_enquiries"],
+  no_catalogue: ["full_range_visible"],
+  no_meta_description: ["local_visibility"],
+  no_page_title: ["local_visibility"],
+  no_h1: ["customer_confidence"],
+  no_mobile_viewport: ["customer_confidence"],
+  no_https: ["customer_confidence"],
+  no_local_info: ["local_visibility"],
+  no_social_profiles: ["social_continuity", "consistent_identity"],
+  no_contact_channel: ["missed_enquiries"],
+  no_service_language: ["customer_confidence", "full_range_visible"],
+};
+
+const SERVICE_TO_ANGLE_IDS: Record<TargetService, string[]> = {
+  WEBSITE: ["customer_confidence", "local_visibility"],
+  LEAD_CAPTURE: ["missed_enquiries", "time_back"],
+  SEO_AND_GOOGLE_VISIBILITY: ["local_visibility", "customer_confidence"],
+  BOOKING_AND_QUOTES: ["time_back", "missed_enquiries"],
+  ECOMMERCE: ["full_range_visible", "what_works"],
+  CATALOGUE: ["full_range_visible", "customer_confidence"],
+  SOCIAL_MEDIA: ["social_continuity", "consistent_identity"],
+  BRANDING: ["consistent_identity", "customer_confidence"],
+  WORKFLOW_AUTOMATION: ["time_back", "what_works"],
+  AI_ASSISTANT: ["faster_answers", "time_back"],
+  BUSINESS_DASHBOARD: ["what_works", "time_back"],
+  ANALYTICS: ["what_works", "local_visibility"],
+};
+
+function stableHash(value: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return Math.abs(hash);
+}
+
+export function getCandidateAngles(input: {
+  primaryGapId?: EvidenceGapId | null;
+  service: TargetService;
+}): EmailAngle[] {
+  const ids = new Set<string>([
+    ...(input.primaryGapId ? GAP_TO_ANGLE_IDS[input.primaryGapId] ?? [] : []),
+    ...(SERVICE_TO_ANGLE_IDS[input.service] ?? []),
+  ]);
+  const candidates = EMAIL_ANGLES.filter((angle) => ids.has(angle.id));
+  return candidates.length > 0 ? candidates : [EMAIL_ANGLES[0]];
+}
+
+export function selectEmailAngle(input: {
+  primaryGapId?: EvidenceGapId | null;
+  service: TargetService;
+  seed?: string;
+}): { angle: EmailAngle; candidates: EmailAngle[] } {
+  const candidates = getCandidateAngles(input);
+  const seed = input.seed ?? `${input.service}:${input.primaryGapId ?? "general"}`;
+  const offset = stableHash(seed) % candidates.length;
+  return {
+    angle: candidates[offset],
+    candidates: [...candidates.slice(offset), ...candidates.slice(0, offset)],
+  };
+}
+
+/**
+ * A general lens on how this industry's customer decides. It is derived only
+ * from the supplied industry label and makes no claim about the prospect.
+ */
+export function buildIndustryLens(industry: string | null | undefined): string {
+  const value = (industry ?? "").toLowerCase();
+  if (/restaurant|food|bakery|cafe|coffee|bar|cuisine|boulanger|patisserie/.test(value)) {
+    return "A hungry customer usually checks the menu, hours, location and how easy it is to reserve or order. The website either answers those quickly or sends them to a delivery app or a competitor.";
+  }
+  if (/salon|beauty|spa|barber|coiffure|esthetique/.test(value)) {
+    return "Someone choosing a salon wants style evidence, a clear service list, prices or a way to ask, and a quick booking path. Hesitation usually comes from not knowing what to expect.";
+  }
+  if (/clinic|dentist|medical|doctor|health|sante|hospital|therap/.test(value)) {
+    return "A patient wants to understand the service, trust the practice and book or ask a question without friction. Clarity and reassurance matter more than visual tricks.";
+  }
+  if (/garage|auto|mechanic|car|vehicle|moto/.test(value)) {
+    return "A vehicle owner wants to know what is offered, whether their vehicle fits, and how to request a quote or appointment. A clear service and contact path reduces hesitation.";
+  }
+  if (/retail|shop|store|boutique|commerce|supermarket/.test(value)) {
+    return "A shopper wants to see the range, compare options and either order or ask about an item. The fastest route from interest to a conversation is what matters.";
+  }
+  if (/lawyer|legal|law|accountant|consult|agency|avocat|comptab/.test(value)) {
+    return "A client is deciding whether to trust the firm with something important. Evidence of expertise, a human first contact and a clear process matter more than design trends.";
+  }
+  if (/real estate|immobilier|property/.test(value)) {
+    return "A buyer or seller wants listings, local knowledge and a direct way to request a viewing or valuation.";
+  }
+  if (/gym|fitness|sport|yoga|dance/.test(value)) {
+    return "A future member wants to see classes, schedules and how to join or book a trial without a long back-and-forth.";
+  }
+  if (/hotel|guesthouse|lodge|hostel/.test(value)) {
+    return "A traveller checks rooms, location, availability and a fast booking or question path, often from a phone.";
+  }
+  if (/school|training|education|academy|formation/.test(value)) {
+    return "A prospective learner wants the programme, what they will be able to do afterwards and a clear enrolment path.";
+  }
+  if (/logistic|transport|shipping|delivery/.test(value)) {
+    return "A customer wants to know coverage, reliability and how to request a delivery or quote quickly.";
+  }
+  return "A potential customer is trying to understand the offer, judge whether it fits their situation, and start a conversation without friction.";
 }
 
 function gap(input: {
@@ -413,11 +645,38 @@ function buildForbiddenClaims(evidence: ScoringEvidence) {
   return forbidden;
 }
 
+function buildGrowthStack(
+  service: TargetService,
+  supportingGaps: EvidenceGap[],
+): GrowthStackItem[] {
+  const stack: GrowthStackItem[] = [];
+  const push = (target: TargetService, reason: string) => {
+    if (target === service) return;
+    if (stack.some((item) => item.service === target)) return;
+    if (stack.length >= 3) return;
+    stack.push({
+      service: target,
+      label: OUTREACH_SERVICE_LABELS[target] ?? target,
+      playbook: getOutreachServicePlaybook(target),
+      reason,
+    });
+  };
+
+  for (const gap of supportingGaps) {
+    push(gap.service, `the same review also found: ${gap.observation}`);
+  }
+  for (const related of getOutreachServiceGrowthContext(service).related) {
+    push(related, "a natural adjacent capability once the main gap is addressed");
+  }
+  return stack;
+}
+
 export function buildOpportunityBrief(input: OpportunityBriefInput): OpportunityBrief {
+  const businessName = compact(input.businessName) || "the business";
   const websiteAvailable = Boolean(compact(input.websiteUrl)) || input.evidence.hasWebsite;
   const websiteInspectionFailed = input.websiteInspectionFailed ?? (websiteAvailable && !input.evidence.hasWebsite);
   const gaps = deriveEvidenceGaps({
-    businessName: compact(input.businessName) || "the business",
+    businessName,
     evidence: input.evidence,
     websiteAvailable,
     websiteInspectionFailed,
@@ -432,11 +691,22 @@ export function buildOpportunityBrief(input: OpportunityBriefInput): Opportunity
   const supportingGaps = gaps
     .filter((entry) => entry.id !== primaryGap?.id)
     .slice(0, 2);
+  const city = compact(input.city);
+  const industry = compact(input.industry);
+  const { angle, candidates } = selectEmailAngle({
+    primaryGapId: primaryGap?.id,
+    service,
+    seed:
+      input.angleSeed ??
+      `${businessName}|${city ?? ""}|${industry ?? ""}`,
+  });
+  const growthStack = buildGrowthStack(service, supportingGaps);
+  const industryLens = buildIndustryLens(industry);
 
   return {
-    businessName: compact(input.businessName) || "the business",
-    city: compact(input.city),
-    industry: compact(input.industry),
+    businessName,
+    city,
+    industry,
     service,
     serviceLabel: OUTREACH_SERVICE_LABELS[service] ?? "Digital improvement",
     playbook,
@@ -447,6 +717,10 @@ export function buildOpportunityBrief(input: OpportunityBriefInput): Opportunity
     forbiddenClaims: buildForbiddenClaims(input.evidence),
     websiteAvailable,
     websiteInspectable: websiteAvailable && !websiteInspectionFailed,
+    angle,
+    angleCandidates: candidates,
+    growthStack,
+    industryLens,
   };
 }
 
@@ -508,7 +782,8 @@ function gapParagraph(brief: OpportunityBrief) {
 
 function serviceParagraph(brief: OpportunityBrief) {
   const deliverables = brief.playbook.deliverables.slice(0, 3);
-  return `At teChia Digital Solutions, we build ${brief.playbook.summary}. In practice that covers ${deliverables.join(", ")}, so ${brief.playbook.outcome}.`;
+  const customerValue = getOutreachServiceGrowthContext(brief.service).customerValue;
+  return `At teChia Digital Solutions, we build ${brief.playbook.summary}. In practice that covers ${deliverables.join(", ")}, so ${brief.playbook.outcome}. For your customers, that means ${customerValue}.`;
 }
 
 /**
@@ -547,7 +822,7 @@ export function buildFallbackEmail(input: {
 
   return {
     subject,
-    body: `Hello ${brief.businessName} team,\n\nI came across ${brief.businessName} while looking at ${brief.industry ?? "local"} businesses${brief.city ? ` in ${brief.city}` : ""} ${opening}\n\n${observation} ${implication}\n\n${serviceParagraph(brief)}\n\nIf it would help, I can put together a short, no-obligation outline of how this could work for ${brief.businessName}. Would that be useful?\n\n${signature}`,
+    body: `Hello ${brief.businessName} team,\n\nI came across ${brief.businessName} while looking at ${brief.industry ?? "local"} businesses${brief.city ? ` in ${brief.city}` : ""} ${opening}\n\n${observation} ${implication}\n\nThe practical goal is simple: ${brief.angle.value}.\n\n${serviceParagraph(brief)}\n\nIf it would help, I can put together a short, no-obligation outline of how this could work for ${brief.businessName}. Would that be useful?\n\n${signature}`,
   };
 }
 
@@ -567,7 +842,9 @@ export type EmailQualityIssue =
   | "generic_opening"
   | "ai_disclosure"
   | "missing_signature"
-  | "unsafe_link";
+  | "unsafe_link"
+  | "service_dump";
+
 
 const PLACEHOLDER_PATTERN = /\[[^\]]{1,60}\]|\{\{[^}]{1,60}\}\}|\b(?:business name|company name|insert|placeholder|your name here|lorem ipsum)\b/i;
 const RESULT_CLAIM_PATTERN =
@@ -632,6 +909,14 @@ export function reviewGeneratedEmail(input: {
   if (GENERIC_OPENING_PATTERN.test(body)) issues.push("generic_opening");
   if (AI_PATTERN.test(body)) issues.push("ai_disclosure");
   if (!body.includes(input.senderName) && !body.includes("teChia Digital Solutions")) issues.push("missing_signature");
+
+  // Range is good; a catalogue dump is not. Four or more distinct service
+  // labels means the email stopped being about this business.
+  const lowerBody = body.toLowerCase();
+  const distinctServices = OUTREACH_TARGET_SERVICES.filter((service) =>
+    lowerBody.includes(service.label.toLowerCase()),
+  ).length;
+  if (distinctServices >= 4) issues.push("service_dump");
 
   const links = body.match(LINK_PATTERN) ?? [];
   if (links.length > 1 || links.some((link) => !allowedLink(link.replace(/[.,;:]+$/, "")))) {
