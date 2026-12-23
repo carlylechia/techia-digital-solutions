@@ -241,7 +241,13 @@ export async function processJobBatch(
   // supervised request rather than a recurring scheduler, so it may drain a larger
   // batch, still bounded by the caller-supplied limit and deadline.
   const ceiling = options.maxLimit ?? 10;
-  const jobs = await claimJobs(Math.max(1, Math.min(ceiling, limit)), new Date(), options.campaignId);
+  // `0` means "process nothing" (used by reporting-only runs). Clamping to at
+  // least one here would silently perform work the caller explicitly disabled.
+  const effectiveLimit = Math.max(0, Math.min(ceiling, Math.floor(limit)));
+  const jobs =
+    effectiveLimit === 0
+      ? []
+      : await claimJobs(effectiveLimit, new Date(), options.campaignId);
   result.claimed = jobs.length;
 
   for (const job of jobs) {
