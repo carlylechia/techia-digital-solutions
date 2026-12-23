@@ -46,6 +46,9 @@ export function EngagementCard({
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const isModal = variant === "modal";
+  // Preview frames must not steal focus or trap keyboard navigation from the
+  // admin page behind them.
+  const manageDialog = isModal && !preview && !contained;
   const fr = locale === "fr";
   const hasFlow =
     Boolean(campaign.questionFlow) &&
@@ -53,7 +56,7 @@ export function EngagementCard({
     campaign.ctaAction === "START_QUESTION_FLOW";
 
   useEffect(() => {
-    if (!isModal) return;
+    if (!manageDialog) return;
     previousFocus.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -62,10 +65,10 @@ export function EngagementCard({
     return () => {
       previousFocus.current?.focus?.();
     };
-  }, [isModal]);
+  }, [manageDialog]);
 
   useEffect(() => {
-    if (!isModal) return;
+    if (!manageDialog) return;
     const handler = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
@@ -89,7 +92,7 @@ export function EngagementCard({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [isModal, onDismiss]);
+  }, [manageDialog, onDismiss]);
 
   const eyebrow = fr ? "Assistant teChia" : "teChia Growth Assistant";
   const dismissLabel = fr ? "Fermer" : "Close";
@@ -143,6 +146,7 @@ export function EngagementCard({
         <div className="mt-5">
           {hasFlow && campaign.questionFlow ? (
             <EngagementQuestionFlow
+              key={`${campaign.id}:${campaign.questionFlow.steps.map((step) => step.id).join("-")}`}
               campaign={campaign}
               locale={locale}
               preview={preview}
@@ -207,7 +211,7 @@ export function EngagementCard({
         aria-labelledby={titleId}
         aria-describedby={campaign.description ? descriptionId : undefined}
         tabIndex={-1}
-        className="engagement-surface max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-[1.4rem] border border-border bg-surface text-primary shadow-[0_30px_90px_-30px_rgba(8,20,36,0.65)] outline-none"
+        className="engagement-surface max-h-full w-full max-w-md overflow-y-auto rounded-[1.4rem] border border-border bg-surface text-primary shadow-[0_30px_90px_-30px_rgba(8,20,36,0.65)] outline-none sm:max-h-[90dvh]"
       >
         {body}
       </div>

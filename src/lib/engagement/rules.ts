@@ -80,8 +80,16 @@ function globToRegExp(pattern: string): RegExp {
  */
 export function pathMatchesPattern(path: string, pattern: string): boolean {
   const cleanPath = (path || "/").split(/[?#]/)[0] || "/";
-  const cleanPattern = (pattern || "").trim().split(/[?#]/)[0];
+  let cleanPattern = (pattern || "").trim().split(/[?#]/)[0];
   if (!cleanPattern) return false;
+  // Absolute URLs are accepted in the editor; matching always uses the path.
+  if (/^https?:\/\//i.test(cleanPattern)) {
+    try {
+      cleanPattern = new URL(cleanPattern).pathname || "/";
+    } catch {
+      return false;
+    }
+  }
   if (cleanPattern.includes("*")) {
     return globToRegExp(cleanPattern).test(cleanPath);
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AI_CHAT_OPEN_EVENT,
   ENGAGEMENT_SETTINGS_EVENT,
@@ -19,6 +19,7 @@ export function AIChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [isScrollLocked, setIsScrollLocked] = useState(false);
   const [agentEnabled, setAgentEnabled] = useState(true);
+  const agentEnabledRef = useRef(true);
 
   // The admin "AI Growth Agent" flag is enforced server-side as well; this
   // listener only keeps the button from inviting a request that would fail.
@@ -26,6 +27,7 @@ export function AIChatWidget() {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<EngagementSettingsDetail>).detail;
       if (!detail || typeof detail.growthAgentEnabled !== "boolean") return;
+      agentEnabledRef.current = detail.growthAgentEnabled;
       setAgentEnabled(detail.growthAgentEnabled);
       if (!detail.growthAgentEnabled) setIsOpen(false);
     };
@@ -35,7 +37,10 @@ export function AIChatWidget() {
 
   // Engagement surfaces open the one shared widget through this event.
   useEffect(() => {
-    const handler = () => setIsOpen(true);
+    const handler = () => {
+      if (!agentEnabledRef.current) return;
+      setIsOpen(true);
+    };
     window.addEventListener(AI_CHAT_OPEN_EVENT, handler);
     return () => window.removeEventListener(AI_CHAT_OPEN_EVENT, handler);
   }, []);

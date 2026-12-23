@@ -395,6 +395,12 @@ export async function getPublicEngagementConfig(
       : new Map<string, FrequencyState>();
 
   const eligible = campaigns
+    .filter(
+      (campaign) =>
+        settings.growthAgentEnabled ||
+        (campaign.ctaAction !== "OPEN_CHAT" &&
+          campaign.ctaAction !== "OPEN_CONSULTANT"),
+    )
     .map(campaignToRule)
     .filter((campaign) =>
       isFeatureEnabledForInteraction(
@@ -474,7 +480,7 @@ export async function recordEngagementEvents(
   if (campaignIds.length > 0) {
     try {
       const rows = await prisma.engagementCampaign.findMany({
-        where: { id: { in: campaignIds }, status: { not: "ARCHIVED" } },
+        where: { id: { in: campaignIds }, status: { in: ["ACTIVE", "PAUSED"] } },
         select: { id: true },
       });
       rows.forEach((row) => knownCampaigns.add(row.id));
@@ -514,7 +520,11 @@ export async function recordEngagementEvents(
           metadata: event.metadata
             ? (event.metadata as Prisma.InputJsonValue)
             : undefined,
-          dedupeKey: event.dedupeKey || null,
+          // Namespace client keys by session so one visitor can never block
+          // another visitor's dedupe key.
+          dedupeKey: event.dedupeKey
+            ? `${input.sessionId}:${event.dedupeKey}`.slice(0, 160)
+            : null,
         },
       });
       accepted += 1;

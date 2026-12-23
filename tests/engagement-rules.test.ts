@@ -6,12 +6,14 @@ import {
   isFeatureEnabledForInteraction,
   isFrequencyBlocked,
   isInternalRoute,
+  isSafeNavigationHref,
   isTriggerSatisfied,
   matchesPathRules,
   matchesTargeting,
   pathMatchesPattern,
   resolveCampaignSelection,
   resolveLocalizedCopy,
+  safeNavigationHref,
   shouldSuppressEngagement,
   type RuleCampaign,
 } from "@/lib/engagement/rules";
@@ -74,6 +76,21 @@ describe("engagement targeting rules", () => {
     expect(pathMatchesPattern("/about", "/services")).toBe(false);
     expect(pathMatchesPattern("/courses/checkout?x=1", "/courses/checkout")).toBe(true);
     expect(pathMatchesPattern("/", "/")).toBe(true);
+    expect(
+      pathMatchesPattern("/services/seo", "https://techiadigital.com/services/seo"),
+    ).toBe(true);
+  });
+
+  it("only allows safe CTA navigation targets", () => {
+    expect(isSafeNavigationHref("/contact")).toBe(true);
+    expect(isSafeNavigationHref("https://techiadigital.com/services")).toBe(true);
+    expect(isSafeNavigationHref("//evil.example.com")).toBe(false);
+    expect(isSafeNavigationHref("javascript:alert(1)")).toBe(false);
+    expect(isSafeNavigationHref("data:text/html,hello")).toBe(false);
+    expect(isSafeNavigationHref(" //evil.example.com")).toBe(false);
+    expect(isSafeNavigationHref(" /contact")).toBe(true);
+    expect(safeNavigationHref(" /contact")).toBe("/contact");
+    expect(safeNavigationHref("/contact")).toBe("/contact");
   });
 
   it("lets exclusions win over inclusions", () => {

@@ -156,7 +156,15 @@ export function EngagementQuestionFlow({
             type="text"
             value={freeText}
             onChange={(event) => setFreeText(event.target.value.slice(0, 500))}
-            placeholder={fr ? "Votre réponse (facultatif)" : "Your answer (optional)"}
+            placeholder={
+              step.required
+                ? fr
+                  ? "Votre réponse"
+                  : "Your answer"
+                : fr
+                  ? "Votre réponse (facultatif)"
+                  : "Your answer (optional)"
+            }
             maxLength={500}
             className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-primary placeholder:text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
             aria-label={localize(step.question, locale)}

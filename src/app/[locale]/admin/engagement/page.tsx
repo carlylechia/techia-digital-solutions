@@ -170,6 +170,7 @@ export default async function EngagementAdminPage({
               </div>
             </div>
             <EngagementSettingsForm
+              key={JSON.stringify(settings)}
               settings={settings}
               locale={locale}
               canManage={canManage}

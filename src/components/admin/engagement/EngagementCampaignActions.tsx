@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import type { Locale } from "@/content/site";
 import {
   duplicateEngagementCampaignAction,
@@ -18,6 +19,7 @@ export function EngagementCampaignActions({
   locale: Locale;
   canManage: boolean;
 }) {
+  const router = useRouter();
   const [statusState, statusAction, statusPending] = useActionState(
     setEngagementCampaignStatusAction,
     null,
@@ -26,6 +28,13 @@ export function EngagementCampaignActions({
     duplicateEngagementCampaignAction,
     null,
   );
+
+  // Server actions revalidate the route, but the already-rendered list keeps
+  // its old data until refreshed. Refresh on success so the status badge and
+  // the new draft appear immediately.
+  useEffect(() => {
+    if (statusState?.success || duplicateState?.success) router.refresh();
+  }, [statusState, duplicateState, router]);
 
   if (!canManage) return null;
 

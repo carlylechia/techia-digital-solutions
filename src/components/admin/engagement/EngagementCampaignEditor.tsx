@@ -129,6 +129,15 @@ function newStepId() {
   return `s${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** ISO string -> local `datetime-local` value (no timezone drift on edit). */
+function toLocalDateTimeInput(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
 function QuestionFlowBuilder({
   flow,
   onChange,
@@ -660,7 +669,7 @@ export function EngagementCampaignEditor({
                 <FieldLabel>Start date (optional)</FieldLabel>
                 <input
                   type="datetime-local"
-                  value={config.startAt ? config.startAt.slice(0, 16) : ""}
+                  value={toLocalDateTimeInput(config.startAt)}
                   onChange={(event) =>
                     set("startAt", event.target.value ? new Date(event.target.value).toISOString() : null)
                   }
@@ -671,7 +680,7 @@ export function EngagementCampaignEditor({
                 <FieldLabel>End date (optional)</FieldLabel>
                 <input
                   type="datetime-local"
-                  value={config.endAt ? config.endAt.slice(0, 16) : ""}
+                  value={toLocalDateTimeInput(config.endAt)}
                   onChange={(event) =>
                     set("endAt", event.target.value ? new Date(event.target.value).toISOString() : null)
                   }

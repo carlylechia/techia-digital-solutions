@@ -253,6 +253,11 @@ export function AIChatPanel({ onClose }: AIChatPanelProps) {
           if (data.conversationId && !conversationId) {
             setConversationId(data.conversationId);
           }
+          // Greeting modes are intentionally short. Once the visitor replies,
+          // continue with full consultant depth instead of capping every turn.
+          if (mode === "WELCOME" || mode === "EXIT_INTENT") {
+            setMode("CONSULTANT");
+          }
 
           const nextRecommendation = data.recommendation ?? recommendedCheckout;
           if (data.recommendation) {

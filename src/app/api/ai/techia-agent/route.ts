@@ -844,6 +844,12 @@ export async function POST(request: NextRequest) {
   // campaign so later messages cannot rewrite history.
   const attributionCampaignId =
     ownedConversation?.campaignId ?? newCampaign?.id ?? null;
+  const entrySource = newCampaign
+    ? clientEngagement.entrySource?.startsWith("ENGAGEMENT_")
+      ? clientEngagement.entrySource
+      : "ENGAGEMENT_CAMPAIGN"
+    : mode;
+  const triggerType = newCampaign ? clientEngagement.triggerType ?? null : null;
   let activeConversationId = conversationId;
   if (!activeConversationId && prisma) {
     try {
@@ -852,12 +858,10 @@ export async function POST(request: NextRequest) {
           sessionId,
           status: "ACTIVE",
           engagementMode: mode,
-          entrySource:
-            clientEngagement.entrySource ??
-            (newCampaign ? "ENGAGEMENT_CAMPAIGN" : mode),
+          entrySource,
           campaignId: newCampaign?.id ?? null,
           campaignName: newCampaign?.name ?? null,
-          triggerType: clientEngagement.triggerType ?? null,
+          triggerType,
           visitorKey: visitorKey || null,
           serviceSlug: resolvedServiceSlug,
           pagePath: pagePath || null,
@@ -1103,7 +1107,18 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    const serviceInterest = cleanText(data.serviceInterest, 160) || "General";
+    const rawServiceInterest = cleanText(data.serviceInterest, 160);
+    const conversationService = resolveServiceKnowledge(
+      ownedConversation?.serviceSlug,
+    );
+    const serviceInterest =
+      (!rawServiceInterest ||
+        /^(digital services|general|other)$/i.test(rawServiceInterest)) &&
+      conversationService
+        ? requestLocale === "fr"
+          ? conversationService.name.fr
+          : conversationService.name.en
+        : rawServiceInterest || "General";
     // The client score is validated for shape but never trusted: the stored
     // score is recomputed from validated fields and stored evidence.
     const scoring = scoreLead({

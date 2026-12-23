@@ -41,6 +41,14 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid event payload" }, { status: 400 });
   }
+  // Conversion events are written by trusted server flows (the AI lead route),
+  // never by an anonymous browser, so they cannot be forged here.
+  const serverOnlyTypes = new Set(["LEAD_SUBMITTED", "CONVERSION_ATTRIBUTED"]);
+  if (
+    parsed.data.events.some((event) => serverOnlyTypes.has(event.eventType))
+  ) {
+    return NextResponse.json({ error: "Invalid event payload" }, { status: 400 });
+  }
 
   const prisma = getPrisma();
   const result = await recordEngagementEvents(prisma, parsed.data);

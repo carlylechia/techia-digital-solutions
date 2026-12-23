@@ -130,8 +130,8 @@ export function getOutreachSendingState(): OutreachSendingState {
 }
 
 export const OUTREACH_PROMPTS = {
-  assessment: "OUTREACH_ASSESS_V3",
-  email: "OUTREACH_EMAIL_V2",
+  assessment: "OUTREACH_ASSESS_V4",
+  email: "OUTREACH_EMAIL_V3",
   reply: "OUTREACH_REPLY_CLASSIFIER_V1",
 } as const;
 

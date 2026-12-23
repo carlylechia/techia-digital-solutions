@@ -96,7 +96,6 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
   );
   const [intrusive, setIntrusive] = useState<PublicEngagementCampaign | null>(null);
   const [directive, setDirective] = useState<PublicEngagementCampaign | null>(null);
-  const [flowCampaign, setFlowCampaign] = useState<PublicEngagementCampaign | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [formActive, setFormActive] = useState(false);
 
@@ -107,6 +106,7 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
   const pagesRef = useRef(1);
   const exitRef = useRef(false);
   const displayRef = useRef("");
+  const shownThisPageRef = useRef<Set<string>>(new Set());
 
   const sendEvents = useCallback(
     (events: Array<{ campaignId?: string; eventType: string; dedupeKey?: string; metadata?: Record<string, string | number | boolean> }>) => {
@@ -137,12 +137,12 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
   const closeSurface = useCallback(() => {
     setIntrusive(null);
     setDirective(null);
-    setFlowCampaign(null);
   }, []);
 
   const showCampaign = useCallback(
     (campaign: PublicEngagementCampaign) => {
       markCampaignShown(campaign.id);
+      shownThisPageRef.current.add(campaign.id);
       newDisplayId();
       if (campaign.interactionType === "ACTIVE_DIRECTIVE") {
         setDirective(campaign);
@@ -234,7 +234,6 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
         if (open) {
           setIntrusive(null);
           setDirective(null);
-          setFlowCampaign(null);
         }
       }),
     [],
@@ -269,7 +268,7 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
 
   // ─── Deterministic evaluation loop (no AI, no polling of the server) ───────
   useEffect(() => {
-    if (!config || intrusive || directive || flowCampaign || chatOpen || formActive) {
+    if (!config || intrusive || directive || chatOpen || formActive) {
       return;
     }
 
@@ -277,6 +276,8 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
     const rules = config.campaigns.map(toRuleCampaign);
 
     const evaluate = () => {
+      // Another surface (mobile nav drawer, modal) has locked the page.
+      if (document.body.getAttribute("data-scroll-locked") === "true") return;
       const mobileExit =
         device === "mobile" && elapsedRef.current >= 45 && scrollRef.current >= 25;
       const selection = resolveCampaignSelection(rules, {
@@ -290,7 +291,10 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
         locale,
         device,
         featureEnabled: () => true,
-        frequencyState: (campaign) => getStoredFrequency(campaign.id),
+        frequencyState: (campaign) =>
+          shownThisPageRef.current.has(campaign.id)
+            ? { shownThisSession: 1 }
+            : getStoredFrequency(campaign.id),
       });
       const chosen = selection.intrusive ?? selection.directive;
       if (!chosen) return;
@@ -304,7 +308,6 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
     config,
     intrusive,
     directive,
-    flowCampaign,
     chatOpen,
     formActive,
     device,
@@ -340,6 +343,10 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
       ]);
 
       if (campaign.ctaAction === "OPEN_CHAT" || campaign.ctaAction === "OPEN_CONSULTANT") {
+        if (!config?.settings.growthAgentEnabled) {
+          closeSurface();
+          return;
+        }
         sendEvents([
           {
             campaignId: campaign.id,
@@ -371,17 +378,14 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
         window.location.assign(campaign.ctaHref);
         return;
       }
-
-      if (campaign.ctaAction === "START_QUESTION_FLOW") {
-        setFlowCampaign(campaign);
-      }
+      // START_QUESTION_FLOW renders the flow directly inside the card.
     },
-    [closeSurface, locale, pathname, sendEvents],
+    [closeSurface, config?.settings.growthAgentEnabled, locale, pathname, sendEvents],
   );
 
   const handleQuestionComplete = useCallback(
     (answers: EngagementAnswer[], cta?: { label: string; action: string; href?: string } | null) => {
-      const campaign = flowCampaign ?? intrusive;
+      const campaign = intrusive ?? directive;
       if (!campaign) return;
 
       void fetch("/api/engagement/responses", {
@@ -400,6 +404,14 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
 
       if (cta?.action === "NAVIGATE" && cta.href && isSafeNavigationHref(cta.href)) {
         window.location.assign(cta.href);
+        return;
+      }
+      if (cta?.action === "NONE") {
+        closeSurface();
+        return;
+      }
+      if (!config?.settings.growthAgentEnabled) {
+        closeSurface();
         return;
       }
 
@@ -434,7 +446,15 @@ function EngagementCoordinatorInner({ pathname }: { pathname: string }) {
       });
       closeSurface();
     },
-    [closeSurface, flowCampaign, intrusive, locale, pathname, sendEvents],
+    [
+      closeSurface,
+      config?.settings.growthAgentEnabled,
+      directive,
+      intrusive,
+      locale,
+      pathname,
+      sendEvents,
+    ],
   );
 
   return (

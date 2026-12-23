@@ -25,8 +25,10 @@ import {
 } from "@/lib/outreach/validation";
 import { OUTREACH_CAMPAIGN_STATUSES, OUTREACH_PROSPECT_STATUSES } from "@/lib/outreach/constants";
 import { ZodError } from "zod";
-import { runAssessmentStage, runEmailGenerationStage } from "@/lib/outreach/pipeline";
+import { runAssessmentStage, runEmailGenerationStage, scoringEvidenceFor } from "@/lib/outreach/pipeline";
 import { runEmailTranslation, runEmailRegeneration } from "@/lib/outreach/ai-services";
+import { buildOpportunityBrief, finalizeEmailDraft } from "@/lib/outreach/opportunity-brief";
+import type { WebsiteSnapshot } from "@/lib/outreach/enrichment";
 import { deliverOutreachMessage } from "@/lib/outreach/sending";
 
 /**
@@ -1077,25 +1079,78 @@ export async function regenerateOutreachMessage(input: { messageId: string }): P
     const messageId = String(input.messageId ?? "").slice(0, 64);
     const message = await db.outreachMessage.findUnique({
       where: { id: messageId },
-      include: { prospect: { select: { id: true, businessName: true, city: true, industry: true } } },
+      include: {
+        prospect: {
+          select: {
+            id: true,
+            businessName: true,
+            city: true,
+            industry: true,
+            websiteUrl: true,
+            websiteSnapshot: true,
+            recommendedServices: true,
+            assessments: {
+              where: { isCurrent: true },
+              take: 1,
+              orderBy: { createdAt: "desc" },
+            },
+          },
+        },
+        campaign: { select: { senderNameOverride: true } },
+      },
     });
     if (!message) return { ok: false, error: "Message not found." };
+
+    const snapshot = (message.prospect.websiteSnapshot ?? null) as WebsiteSnapshot | null;
+    const websiteInspectionFailed =
+      Boolean(message.prospect.websiteUrl) &&
+      (!snapshot || Boolean(snapshot.errorCategory));
+    const brief = buildOpportunityBrief({
+      businessName: message.prospect.businessName,
+      city: message.prospect.city,
+      industry: message.prospect.industry,
+      evidence: scoringEvidenceFor(snapshot),
+      preferredService:
+        message.prospect.assessments[0]?.primaryService ??
+        message.prospect.recommendedServices[0] ??
+        null,
+      websiteUrl: message.prospect.websiteUrl,
+      websiteInspectionFailed,
+      // A different seed rotates the marketing angle away from the first draft.
+      angleSeed: `${message.id}:regenerate`,
+    });
+    const messageType = (
+      ["INITIAL", "FOLLOW_UP_1", "FOLLOW_UP_2"].includes(message.type)
+        ? message.type
+        : "INITIAL"
+    ) as "INITIAL" | "FOLLOW_UP_1" | "FOLLOW_UP_2";
+    const senderName = message.campaign.senderNameOverride ?? "Chia Carlyle";
 
     const result = await runEmailRegeneration({
       business: message.prospect.businessName,
       city: message.prospect.city ?? "",
       industry: message.prospect.industry ?? "",
+      brief,
+      messageType,
+      senderName,
       currentSubject: message.subject,
       currentBody: message.bodyText,
+    });
+    const finalized = finalizeEmailDraft({
+      subject: result.data.subject,
+      body: result.data.body,
+      brief,
+      messageType,
+      senderName,
     });
 
     await db.outreachMessage.update({
       where: { id: message.id },
       data: {
-        subject: result.data.subject,
-        bodyText: result.data.body,
+        subject: finalized.subject,
+        bodyText: finalized.body,
         aiGenerated: true,
-        aiPromptVersion: result.promptVersion,
+        aiPromptVersion: finalized.usedFallback ? "OUTREACH_FALLBACK_V1" : result.promptVersion,
         status: "PENDING_APPROVAL",
       },
     });
